@@ -1,5 +1,7 @@
 # agent-plugin-sdk
 
+THIS PROJECT IS EXPERIMENTAL AND MIGHT NOT WORK AS EXPECTED
+
 **Write a plugin once. Ship it to every agent harness.**
 
 Each coding agent — Claude Code, Codex, Pi, OpenCode — has its own plugin system,
