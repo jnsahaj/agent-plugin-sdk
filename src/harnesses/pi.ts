@@ -9,6 +9,7 @@ import {
   emitSkillDir,
   json,
 } from "./shared.js";
+import { piExtensionEntry } from "./tools.js";
 
 /**
  * Pi (earendil-works/pi) emitter.
@@ -31,6 +32,7 @@ export const pi: Harness = {
     const files: OutputFile[] = [];
     const hasSkills = (plugin.skills ?? []).length > 0;
     const hasCommands = (plugin.commands ?? []).length > 0;
+    const hasTools = !!plugin.tools;
 
     if (plugin.instructions?.trim()) {
       files.push(
@@ -55,6 +57,7 @@ export const pi: Harness = {
           pi: compact({
             skills: hasSkills ? ["./skills"] : undefined,
             prompts: hasCommands ? ["./prompts"] : undefined,
+            extensions: hasTools ? ["./extension.ts"] : undefined,
           }),
         }),
       ),
@@ -96,6 +99,15 @@ export const pi: Harness = {
           names.map((n) => `- \`${n}\``).join("\n") +
           `\n\nPort agent-like behavior to a Pi **skill**, or build sub-loops with a ` +
           `TypeScript extension. See the Pi README's "What Pi skips" section.\n`,
+      });
+    }
+
+    // Custom tools: emit a Pi extension entry that registers them via the shared
+    // runtime adapter. The handler logic lives in the user's tools module.
+    if (hasTools) {
+      files.push({
+        path: "extension.ts",
+        content: piExtensionEntry(plugin.tools!.module),
       });
     }
 

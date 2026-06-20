@@ -12,6 +12,7 @@ import {
 } from "./shared.js";
 import { toClaudeEntry } from "./mcp.js";
 import { buildMatcherHooks } from "./hooks.js";
+import { mcpServerEntry, serverModulePath, toolServerMcp } from "./tools.js";
 
 /**
  * Claude Code emitter.
@@ -92,12 +93,24 @@ export const claude: Harness = {
       });
     }
 
-    // MCP servers: a .mcp.json at the plugin root is auto-discovered by Claude Code.
-    if (plugin.mcpServers && Object.keys(plugin.mcpServers).length > 0) {
+    // MCP servers: a .mcp.json at the plugin root is auto-discovered by Claude
+    // Code. Custom tools are exposed here too — as a generated MCP stdio server.
+    const mcpEntries: Record<string, unknown> = mapValues(
+      plugin.mcpServers ?? {},
+      toClaudeEntry,
+    );
+    if (plugin.tools) {
+      mcpEntries[`${plugin.id}-tools`] = toClaudeEntry(
+        toolServerMcp("${CLAUDE_PLUGIN_ROOT}"),
+      );
       files.push({
-        path: ".mcp.json",
-        content: json({ mcpServers: mapValues(plugin.mcpServers, toClaudeEntry) }),
+        path: "mcp/server.mjs",
+        content: mcpServerEntry(plugin.id, serverModulePath(plugin.tools)),
+        executable: true,
       });
+    }
+    if (Object.keys(mcpEntries).length > 0) {
+      files.push({ path: ".mcp.json", content: json({ mcpServers: mcpEntries }) });
     }
 
     // Hooks: hooks/hooks.json bundled in the plugin, auto-loaded on install.

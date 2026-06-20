@@ -254,6 +254,25 @@ export interface Plugin {
   subagents?: Subagent[];
   /** Lifecycle command hooks shipped by this plugin. */
   hooks?: Hook[];
+  /**
+   * Custom tools whose handlers are real code, shared across harnesses via the
+   * runtime adapters. Point at a module that default-exports an array of
+   * `defineTool(...)` results; the SDK generates the per-harness glue (an MCP
+   * server for Claude/Codex, a native extension/plugin for Pi/OpenCode).
+   */
+  tools?: ToolsModule;
+}
+
+/** Reference to a user-authored tools module (default-exports `Tool[]`). */
+export interface ToolsModule {
+  /**
+   * Path the generated entry files import to load the tools, e.g. `./tools.js`.
+   * Resolved relative to each generated entry file, so ship the built module
+   * alongside the generated artifacts.
+   */
+  module: string;
+  /** Tool names, for listing and validation (optional). */
+  names?: string[];
 }
 
 /** Identifiers for the supported target harnesses. */

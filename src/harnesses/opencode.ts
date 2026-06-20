@@ -14,6 +14,7 @@ import {
   json,
 } from "./shared.js";
 import { toOpenCodeEntry } from "./mcp.js";
+import { openCodePluginEntry } from "./tools.js";
 
 /** OpenCode config schema URL, recommended in every opencode.json. */
 const OPENCODE_SCHEMA = "https://opencode.ai/config.json";
@@ -92,6 +93,15 @@ export const opencode: Harness = {
       files.push({
         path: `agents/${agent.name}.md`,
         content: renderFrontmatterDoc(frontmatter, agent.prompt),
+      });
+    }
+
+    // Custom tools: emit an OpenCode plugin entry that exposes them via the shared
+    // runtime adapter. Drop it in .opencode/plugins/ or publish as an npm plugin.
+    if (plugin.tools) {
+      files.push({
+        path: "plugin.ts",
+        content: openCodePluginEntry(plugin.tools.module),
       });
     }
 

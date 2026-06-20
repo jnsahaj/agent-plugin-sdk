@@ -21,6 +21,7 @@ export type {
   Hook,
   HookEvent,
   HookCommand,
+  ToolsModule,
   McpServer,
   McpStdioServer,
   McpHttpServer,

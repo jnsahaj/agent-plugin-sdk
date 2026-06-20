@@ -227,6 +227,10 @@ export function validatePlugin(plugin: Plugin): Plugin {
     checkMcpServer(name, server, issues);
   }
 
+  if (plugin.tools && !plugin.tools.module) {
+    issues.push("`tools.module` is required (path to a module exporting Tool[])");
+  }
+
   (plugin.hooks ?? []).forEach((hook, i) => checkHook(hook, i, issues));
 
   const seenAgents = new Set<string>();

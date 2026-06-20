@@ -12,6 +12,7 @@ import {
 } from "./shared.js";
 import { toCodexEntry } from "./mcp.js";
 import { buildMatcherHooks } from "./hooks.js";
+import { mcpServerEntry, serverModulePath, toolServerMcp } from "./tools.js";
 import { mapValues } from "../util/frontmatter.js";
 
 /**
@@ -36,6 +37,7 @@ export const codex: Harness = {
     const files: OutputFile[] = [];
     const hasMcp =
       !!plugin.mcpServers && Object.keys(plugin.mcpServers).length > 0;
+    const hasMcpFile = hasMcp || !!plugin.tools;
 
     if (plugin.instructions?.trim()) {
       files.push(
@@ -51,7 +53,7 @@ export const codex: Harness = {
           version: plugin.version ?? "0.0.0",
           description: plugin.description,
           skills: "./skills/",
-          mcpServers: hasMcp ? "./.mcp.json" : undefined,
+          mcpServers: hasMcpFile ? "./.mcp.json" : undefined,
           author: plugin.author,
           homepage: plugin.homepage,
           license: plugin.license,
@@ -99,11 +101,21 @@ export const codex: Harness = {
 
     // MCP servers: a .mcp.json at the plugin root, referenced by plugin.json.
     // Codex uses the direct-map form (no top-level wrapper) and no `type` field.
-    if (hasMcp) {
+    // Custom tools are exposed as a generated MCP stdio server entry too.
+    const mcpEntries: Record<string, unknown> = mapValues(
+      plugin.mcpServers ?? {},
+      toCodexEntry,
+    );
+    if (plugin.tools) {
+      mcpEntries[`${plugin.id}-tools`] = toCodexEntry(toolServerMcp("."));
       files.push({
-        path: ".mcp.json",
-        content: json(mapValues(plugin.mcpServers!, toCodexEntry)),
+        path: "mcp/server.mjs",
+        content: mcpServerEntry(plugin.id, serverModulePath(plugin.tools)),
+        executable: true,
       });
+    }
+    if (hasMcpFile) {
+      files.push({ path: ".mcp.json", content: json(mcpEntries) });
     }
 
     // Hooks: Codex reads .codex/hooks.json (project) or ~/.codex/hooks.json, and
