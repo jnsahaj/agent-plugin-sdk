@@ -106,6 +106,34 @@ export interface Command {
   model?: string;
 }
 
+/** A local MCP server launched as a subprocess (stdio transport). */
+export interface McpStdioServer {
+  transport?: "stdio";
+  /** Executable to run, e.g. `npx` or an absolute path. */
+  command: string;
+  args?: string[];
+  /** Literal environment variables passed to the server process. */
+  env?: Record<string, string>;
+  cwd?: string;
+}
+
+/** A remote MCP server reached over streamable HTTP. */
+export interface McpHttpServer {
+  transport: "http";
+  url: string;
+  /** Static request headers, e.g. `{ Authorization: "Bearer ..." }`. */
+  headers?: Record<string, string>;
+}
+
+/**
+ * A portable MCP server definition.
+ *
+ * Compiles to each harness's native MCP config shape (Claude `.mcp.json`, Codex
+ * `.mcp.json`, OpenCode `opencode.json` `mcp` key). **Pi has no native MCP** — the
+ * SDK emits a note for Pi rather than a broken artifact.
+ */
+export type McpServer = McpStdioServer | McpHttpServer;
+
 /** Author/publisher info recorded in generated plugin manifests. */
 export interface PluginAuthor {
   name: string;
@@ -133,6 +161,8 @@ export interface Plugin {
   skills?: Skill[];
   /** Custom slash commands shipped by this plugin. */
   commands?: Command[];
+  /** MCP servers bundled by this plugin, keyed by server name. */
+  mcpServers?: Record<string, McpServer>;
 }
 
 /** Identifiers for the supported target harnesses. */

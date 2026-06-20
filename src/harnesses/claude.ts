@@ -9,6 +9,8 @@ import {
   json,
   rewriteArgsToZeroBased,
 } from "./shared.js";
+import { toClaudeEntry } from "./mcp.js";
+import { mapValues } from "../util/frontmatter.js";
 
 /**
  * Claude Code emitter.
@@ -67,6 +69,14 @@ export const claude: Harness = {
       );
     }
 
+    // MCP servers: a .mcp.json at the plugin root is auto-discovered by Claude Code.
+    if (plugin.mcpServers && Object.keys(plugin.mcpServers).length > 0) {
+      files.push({
+        path: ".mcp.json",
+        content: json({ mcpServers: mapValues(plugin.mcpServers, toClaudeEntry) }),
+      });
+    }
+
     return files;
   },
 
@@ -84,5 +94,15 @@ export const claude: Harness = {
         ? join(homedir(), ".claude", "commands")
         : join(".claude", "commands");
     return join(root, `${name}.md`);
+  },
+
+  mcpInstall(scope: InstallScope) {
+    // Project scope → the shared, version-controlled .mcp.json. Global → the
+    // per-user ~/.claude.json. Both merge under the `mcpServers` key.
+    const path =
+      scope === "global"
+        ? join(homedir(), ".claude.json")
+        : join(".mcp.json");
+    return { path, mergeKey: "mcpServers", convert: toClaudeEntry };
   },
 };

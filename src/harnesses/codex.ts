@@ -4,6 +4,8 @@ import type { OutputFile, Plugin } from "../types.js";
 import { compact } from "../util/frontmatter.js";
 import type { Harness, InstallScope } from "./types.js";
 import { emitCommandFile, emitSkillDir, json } from "./shared.js";
+import { toCodexEntry } from "./mcp.js";
+import { mapValues } from "../util/frontmatter.js";
 
 /**
  * Codex (OpenAI) emitter.
@@ -23,6 +25,8 @@ export const codex: Harness = {
 
   emit(plugin: Plugin): OutputFile[] {
     const files: OutputFile[] = [];
+    const hasMcp =
+      !!plugin.mcpServers && Object.keys(plugin.mcpServers).length > 0;
 
     files.push({
       path: ".codex-plugin/plugin.json",
@@ -32,6 +36,7 @@ export const codex: Harness = {
           version: plugin.version ?? "0.0.0",
           description: plugin.description,
           skills: "./skills/",
+          mcpServers: hasMcp ? "./.mcp.json" : undefined,
           author: plugin.author,
           homepage: plugin.homepage,
           license: plugin.license,
@@ -62,6 +67,15 @@ export const codex: Harness = {
       );
     }
 
+    // MCP servers: a .mcp.json at the plugin root, referenced by plugin.json.
+    // Codex uses the direct-map form (no top-level wrapper) and no `type` field.
+    if (hasMcp) {
+      files.push({
+        path: ".mcp.json",
+        content: json(mapValues(plugin.mcpServers!, toCodexEntry)),
+      });
+    }
+
     return files;
   },
 
@@ -80,4 +94,11 @@ export const codex: Harness = {
     // Always the Codex home prompts dir, regardless of requested scope.
     return join(homedir(), ".codex", "prompts", `${name}.md`);
   },
+
+  // Codex reads user MCP from ~/.codex/config.toml (TOML), and plugin MCP from a
+  // bundled .mcp.json. There is no standalone JSON merge target, so MCP ships via
+  // the generated plugin (build), not standalone install.
+  mcpInstall: () => null,
+  mcpInstallNote:
+    "Codex MCP installs via the generated plugin (build output), or add it to ~/.codex/config.toml manually.",
 };

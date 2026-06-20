@@ -209,9 +209,15 @@ function runInstall(plugin: Plugin, args: Args): void {
     return;
   }
   for (const r of installed) {
-    const dest = r.kind === "skill" ? dirname(r.files[0] ?? "") : r.files[0];
+    const dest =
+      r.files.length === 0
+        ? dim("(skipped)")
+        : r.kind === "skill"
+          ? dirname(r.files[0] ?? "")
+          : r.files[0];
+    const mark = r.files.length === 0 ? warn() : tick();
     console.log(
-      `  ${tick()} ${pad(r.harness)} ${pad6(r.kind)} ${r.name} → ${dest}`,
+      `  ${mark} ${pad(r.harness)} ${pad6(r.kind)} ${r.name} → ${dest}`,
     );
     if (r.note) console.log(`           ${dim("↳ " + r.note)}`);
   }
@@ -223,14 +229,16 @@ function runCheck(plugin: Plugin): void {
   build(plugin, { targets: [allHarnessIds[0]!] });
   const skills = plugin.skills?.length ?? 0;
   const commands = plugin.commands?.length ?? 0;
+  const mcp = Object.keys(plugin.mcpServers ?? {}).length;
   console.log(
-    `  ${tick()} ${bold(plugin.id)} is valid (${skills} skill(s), ${commands} command(s)).`,
+    `  ${tick()} ${bold(plugin.id)} is valid (${skills} skill(s), ${commands} command(s), ${mcp} MCP server(s)).`,
   );
 }
 
 const bold = (s: string) => `\x1b[1m${s}\x1b[0m`;
 const dim = (s: string) => `\x1b[2m${s}\x1b[0m`;
 const tick = () => `\x1b[32m✓\x1b[0m`;
+const warn = () => `\x1b[33m∅\x1b[0m`;
 const pad = (s: string) => s.padEnd(10);
 const pad6 = (s: string) => s.padEnd(7);
 

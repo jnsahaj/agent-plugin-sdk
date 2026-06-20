@@ -1,8 +1,10 @@
 import { join, dirname } from "node:path";
-import type { HarnessId, OutputFile, Plugin } from "./types.js";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import type { HarnessId, McpServer, OutputFile, Plugin } from "./types.js";
 import { allHarnessIds, getHarness } from "./harnesses/index.js";
 import type { Harness, InstallScope } from "./harnesses/types.js";
 import { validatePlugin } from "./validate.js";
+import { mapValues } from "./util/frontmatter.js";
 import { writeOutputFile } from "./util/fs.js";
 
 export interface InstallOptions {
@@ -12,10 +14,10 @@ export interface InstallOptions {
   dryRun?: boolean;
 }
 
-/** One installed feature (a skill directory or a command file). */
+/** One installed feature (a skill directory, a command file, or MCP servers). */
 export interface InstalledItem {
   harness: HarnessId;
-  kind: "skill" | "command";
+  kind: "skill" | "command" | "mcp";
   name: string;
   /** Absolute paths written (or that would be written, in dry-run). */
   files: string[];
@@ -60,9 +62,79 @@ export function installSkills(
       );
       if (item) results.push(item);
     }
+
+    if (plugin.mcpServers && Object.keys(plugin.mcpServers).length > 0) {
+      results.push(
+        installMcp(harness, plugin.mcpServers, scope, options.dryRun),
+      );
+    }
   }
 
   return results;
+}
+
+function installMcp(
+  harness: Harness,
+  servers: Record<string, McpServer>,
+  scope: InstallScope,
+  dryRun: boolean | undefined,
+): InstalledItem {
+  const names = Object.keys(servers).join(", ");
+  const target = harness.mcpInstall(scope);
+
+  if (!target) {
+    return {
+      harness: harness.id,
+      kind: "mcp",
+      name: names,
+      files: [],
+      note: harness.mcpInstallNote ?? "MCP not installable standalone for this harness",
+    };
+  }
+
+  const entries = mapValues(servers, target.convert);
+  if (!dryRun) {
+    mergeJsonKey(target.path, target.mergeKey, entries, target.defaults);
+  }
+  return {
+    harness: harness.id,
+    kind: "mcp",
+    name: names,
+    files: [target.path],
+    note: `merged ${Object.keys(servers).length} server(s) under "${target.mergeKey}"`,
+  };
+}
+
+/**
+ * Merge `entries` into `file`'s `key` object, preserving everything else in the
+ * file. New servers override existing ones of the same name. Creates the file
+ * (with `defaults`) if absent. Throws if the existing file isn't valid JSON, so
+ * we never clobber a config we can't safely read.
+ */
+function mergeJsonKey(
+  file: string,
+  key: string,
+  entries: Record<string, unknown>,
+  defaults: Record<string, unknown> | undefined,
+): void {
+  let root: Record<string, unknown> = { ...(defaults ?? {}) };
+  if (existsSync(file)) {
+    const raw = readFileSync(file, "utf8").trim();
+    if (raw) {
+      try {
+        root = JSON.parse(raw);
+      } catch (err) {
+        throw new Error(
+          `Refusing to overwrite ${file}: it is not valid JSON (${(err as Error).message}). ` +
+            `Fix or remove it, then re-run.`,
+        );
+      }
+    }
+  }
+  const existing = (root[key] as Record<string, unknown>) ?? {};
+  root[key] = { ...existing, ...entries };
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, JSON.stringify(root, null, 2) + "\n");
 }
 
 function installSkill(

@@ -4,6 +4,11 @@ import type { OutputFile, Plugin } from "../types.js";
 import { compact } from "../util/frontmatter.js";
 import type { Harness, InstallScope } from "./types.js";
 import { emitCommandFile, emitSkillDir, json } from "./shared.js";
+import { toOpenCodeEntry } from "./mcp.js";
+import { mapValues } from "../util/frontmatter.js";
+
+/** OpenCode config schema URL, recommended in every opencode.json. */
+const OPENCODE_SCHEMA = "https://opencode.ai/config.json";
 
 /**
  * OpenCode (sst/opencode) emitter.
@@ -60,6 +65,18 @@ export const opencode: Harness = {
       );
     }
 
+    // MCP servers go in opencode.json under the `mcp` key. We emit a standalone
+    // opencode.json fragment the user merges into their project/global config.
+    if (plugin.mcpServers && Object.keys(plugin.mcpServers).length > 0) {
+      files.push({
+        path: "opencode.json",
+        content: json({
+          $schema: OPENCODE_SCHEMA,
+          mcp: mapValues(plugin.mcpServers, toOpenCodeEntry),
+        }),
+      });
+    }
+
     return files;
   },
 
@@ -77,5 +94,18 @@ export const opencode: Harness = {
         ? join(homedir(), ".config", "opencode", "commands")
         : join(".opencode", "commands");
     return join(root, `${name}.md`);
+  },
+
+  mcpInstall(scope: InstallScope) {
+    const path =
+      scope === "global"
+        ? join(homedir(), ".config", "opencode", "opencode.json")
+        : join("opencode.json");
+    return {
+      path,
+      mergeKey: "mcp",
+      convert: toOpenCodeEntry,
+      defaults: { $schema: OPENCODE_SCHEMA },
+    };
   },
 };

@@ -47,4 +47,11 @@ export default definePlugin({
   license: "MIT",
   skills: [diffReview],
   commands: [commit],
+  mcpServers: {
+    github: {
+      command: "npx",
+      args: ["-y", "@modelcontextprotocol/server-github"],
+      env: { GITHUB_TOKEN: "${GITHUB_TOKEN}" },
+    },
+  },
 });

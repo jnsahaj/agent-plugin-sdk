@@ -1,4 +1,4 @@
-import type { Command, Plugin, Skill } from "./types.js";
+import type { Command, McpServer, Plugin, Skill } from "./types.js";
 
 /**
  * Raised when a plugin definition is invalid. Carries every problem found in one
@@ -89,6 +89,32 @@ function checkCommand(command: Command, index: number, issues: string[]): void {
   }
 }
 
+function checkMcpServer(
+  name: string,
+  server: McpServer,
+  issues: string[],
+): void {
+  const where = `mcpServers["${name}"]`;
+  if (!name || !KEBAB.test(name)) {
+    issues.push(
+      `mcpServers: server name "${name}" must be kebab-case (lowercase letters, digits, single hyphens)`,
+    );
+  }
+  if (!server || typeof server !== "object") {
+    issues.push(`${where}: must be an object`);
+    return;
+  }
+  if (server.transport === "http") {
+    if (!server.url) issues.push(`${where}: http server requires a \`url\``);
+  } else {
+    if (!("command" in server) || !server.command) {
+      issues.push(
+        `${where}: stdio server requires a \`command\` (or set transport: "http" with a url)`,
+      );
+    }
+  }
+}
+
 /**
  * Validate a plugin definition, throwing {@link PluginValidationError} with every
  * issue found. Returns the plugin unchanged on success for convenient chaining.
@@ -137,6 +163,10 @@ export function validatePlugin(plugin: Plugin): Plugin {
       seenCommands.add(command.name);
     }
   });
+
+  for (const [name, server] of Object.entries(plugin.mcpServers ?? {})) {
+    checkMcpServer(name, server, issues);
+  }
 
   if (issues.length > 0) {
     throw new PluginValidationError(issues);

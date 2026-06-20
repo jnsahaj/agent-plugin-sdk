@@ -1,4 +1,4 @@
-import type { HarnessId, OutputFile, Plugin } from "../types.js";
+import type { HarnessId, McpServer, OutputFile, Plugin } from "../types.js";
 
 /** Where a generated artifact gets installed for a given install scope. */
 export type InstallScope = "project" | "global";
@@ -41,4 +41,21 @@ export interface Harness {
    * project-scoped. Used to warn when a project install is requested.
    */
   readonly commandsGlobalOnly?: boolean;
+
+  /**
+   * How MCP servers merge into a standalone (non-plugin) config file for this
+   * harness, or `null` when MCP can't be installed standalone (Codex: must ship
+   * inside a bundled plugin; Pi: no native MCP). Returns the target config path,
+   * the JSON key to merge servers under, and the native entry converter.
+   */
+  mcpInstall(scope: InstallScope): {
+    path: string;
+    mergeKey: string;
+    convert: (server: McpServer) => Record<string, unknown>;
+    /** Extra top-level keys to set if the file is created fresh (e.g. $schema). */
+    defaults?: Record<string, unknown>;
+  } | null;
+
+  /** Human-readable reason MCP can't be installed standalone, when `mcpInstall` is null. */
+  readonly mcpInstallNote?: string;
 }

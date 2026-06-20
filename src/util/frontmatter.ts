@@ -21,6 +21,16 @@ export function renderFrontmatterDoc(
   return `---\n${yaml}\n---\n\n${trimmedBody}\n`;
 }
 
+/** Map a record's values through `fn`, preserving keys and insertion order. */
+export function mapValues<T, U>(
+  obj: Record<string, T>,
+  fn: (value: T, key: string) => U,
+): Record<string, U> {
+  const out: Record<string, U> = {};
+  for (const [k, v] of Object.entries(obj)) out[k] = fn(v, k);
+  return out;
+}
+
 /** Drop keys whose value is `undefined`/`null`/empty so frontmatter stays clean. */
 export function compact<T extends Record<string, unknown>>(obj: T): Partial<T> {
   const out: Record<string, unknown> = {};

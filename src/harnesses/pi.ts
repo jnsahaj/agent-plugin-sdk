@@ -70,6 +70,25 @@ export const pi: Harness = {
       );
     }
 
+    // Pi has no native, config-file MCP mechanism — MCP tools are bridged in via
+    // a TypeScript extension (pi.registerTool). We cannot emit a static artifact
+    // Pi will load, so we leave a note naming the servers and the integration path
+    // rather than silently dropping them.
+    if (plugin.mcpServers && Object.keys(plugin.mcpServers).length > 0) {
+      const names = Object.keys(plugin.mcpServers);
+      files.push({
+        path: "MCP_NOTE.md",
+        content:
+          `# MCP servers not emitted for Pi\n\n` +
+          `Pi has no native MCP config. The following server(s) were defined in the ` +
+          `plugin but cannot be installed as a static artifact:\n\n` +
+          names.map((n) => `- \`${n}\``).join("\n") +
+          `\n\nTo use MCP tools in Pi, install an MCP bridge extension ` +
+          `(e.g. \`pi-mcp-extension\`) which connects to the server and exposes its ` +
+          `tools via \`pi.registerTool\`. See https://github.com/earendil-works/pi/issues/563.\n`,
+      });
+    }
+
     return files;
   },
 
@@ -88,6 +107,10 @@ export const pi: Harness = {
         : join(".pi", "prompts");
     return join(root, `${name}.md`);
   },
+
+  mcpInstall: () => null,
+  mcpInstallNote:
+    "Pi has no native MCP. Install an MCP bridge extension (e.g. pi-mcp-extension) to expose MCP tools.",
 };
 
 function formatAuthor(a: NonNullable<Plugin["author"]>): string {

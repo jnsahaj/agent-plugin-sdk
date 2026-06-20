@@ -121,11 +121,44 @@ every harness.
 argument substitution expands `$1`/`$ARGUMENTS` correctly) and discovered by OpenCode's
 running server.
 
+### MCP servers ✅
+
+One `mcpServers` map compiles to each harness's native MCP config — and handles the
+big nuance that **Pi has no native MCP**.
+
+| | Claude Code | Codex | Pi | OpenCode |
+|---|---|---|---|---|
+| Artifact | `.mcp.json` | `.mcp.json` + manifest ref | *note only* | `opencode.json` (`mcp`) |
+| Wrapper key | `mcpServers` | direct map | — | `mcp` |
+| `type` discriminator | `stdio`/`http` | none (inferred) | — | `local`/`remote` |
+| Remote headers key | `headers` | `http_headers` | — | `headers` |
+| stdio command | string + `args` | string + `args` | — | **array** (`command:[…]`) |
+| env key | `env` | `env` | — | `environment` |
+
+```ts
+mcpServers: {
+  github: {
+    command: "npx",
+    args: ["-y", "@modelcontextprotocol/server-github"],
+    env: { GITHUB_TOKEN: "${GITHUB_TOKEN}" },
+  },
+  api: { transport: "http", url: "https://api.example.com/mcp", headers: { Authorization: "Bearer …" } },
+}
+```
+
+`build` emits the native config for each. `install` merges MCP into a standalone config
+where one genuinely works (Claude `.mcp.json`, OpenCode `opencode.json`) — preserving
+your other keys, idempotent, and refusing to clobber a config it can't parse. Codex MCP
+ships via the bundled plugin; Pi gets a note pointing at an MCP bridge extension.
+
+**Verified live:** OpenCode's running server parses the generated `opencode.json` `mcp`
+config exactly as emitted.
+
 ### Roadmap
 
 More features are being added one at a time, each implemented and verified across all
 four harnesses before moving on: context/instruction files (`AGENTS.md`/`CLAUDE.md`),
-MCP servers, and permission hints.
+subagents, and hooks.
 
 ## API
 
