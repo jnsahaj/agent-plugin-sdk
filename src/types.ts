@@ -106,6 +106,57 @@ export interface Command {
   model?: string;
 }
 
+/**
+ * Portable lifecycle hook events. Each maps to the native event name on every
+ * harness that supports declarative command hooks (the SDK translates the
+ * spelling, e.g. `pre-tool-use` → Claude `PreToolUse`, Copilot `preToolUse`,
+ * Gemini `BeforeTool`).
+ */
+export type HookEvent =
+  | "pre-tool-use"
+  | "post-tool-use"
+  | "stop"
+  | "user-prompt-submit"
+  | "session-start";
+
+/**
+ * A command to run for a hook. A bare string runs on every platform; use the
+ * object form to give a separate PowerShell invocation (Copilot supports this).
+ */
+export type HookCommand = string | { bash: string; powershell?: string };
+
+/**
+ * A portable lifecycle hook: run a shell command when an agent event fires.
+ *
+ * Compiles to each harness's native declarative hook config (Claude/Codex
+ * `hooks.json`, Copilot `hooks.json`, Gemini settings snippet). Harnesses whose
+ * hooks are code-only (Pi `pi.on`, OpenCode plugin callbacks) get a note instead
+ * of a broken artifact.
+ *
+ * Because harnesses sometimes wire the *same intent* to different events (e.g.
+ * plan review is Claude `PermissionRequest`/`ExitPlanMode` but Codex `Stop`), the
+ * `harness` map lets you override the event/matcher per target.
+ */
+export interface Hook {
+  /** Which lifecycle event triggers the hook. */
+  event: HookEvent;
+  /** Tool-name (or pattern) to match for tool events, e.g. `ExitPlanMode`. */
+  matcher?: string;
+  /** The shell command to run. */
+  command: HookCommand;
+  /** Timeout in seconds. */
+  timeout?: number;
+  /** Optional human note recorded as a comment where the format allows it. */
+  comment?: string;
+  /**
+   * Per-harness overrides for event/matcher divergence. e.g. map the same hook
+   * to Claude's `PermissionRequest` + `ExitPlanMode` and Codex's `Stop`.
+   */
+  harness?: Partial<
+    Record<HarnessId, { event?: string; matcher?: string }>
+  >;
+}
+
 /** A local MCP server launched as a subprocess (stdio transport). */
 export interface McpStdioServer {
   transport?: "stdio";
@@ -201,6 +252,8 @@ export interface Plugin {
   mcpServers?: Record<string, McpServer>;
   /** Custom subagents shipped by this plugin. */
   subagents?: Subagent[];
+  /** Lifecycle command hooks shipped by this plugin. */
+  hooks?: Hook[];
 }
 
 /** Identifiers for the supported target harnesses. */

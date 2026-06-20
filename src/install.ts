@@ -15,10 +15,10 @@ export interface InstallOptions {
   dryRun?: boolean;
 }
 
-/** One installed feature (skill dir, command file, MCP, context, or subagent). */
+/** One installed feature (skill, command, MCP, context, subagent, or hooks). */
 export interface InstalledItem {
   harness: HarnessId;
-  kind: "skill" | "command" | "mcp" | "context" | "subagent";
+  kind: "skill" | "command" | "mcp" | "context" | "subagent" | "hook";
   name: string;
   /** Absolute paths written (or that would be written, in dry-run). */
   files: string[];
@@ -74,6 +74,10 @@ export function installSkills(
       results.push(
         installMcp(harness, plugin.mcpServers, scope, options.dryRun),
       );
+    }
+
+    if ((plugin.hooks ?? []).length > 0) {
+      results.push(installHooks(harness, plugin.hooks!, scope, options.dryRun));
     }
 
     if (plugin.instructions?.trim()) {
@@ -148,6 +152,71 @@ function installSubagent(
   }
   if (!dryRun) writeOutputFile(target, { ...file, path: target });
   return { harness: harness.id, kind: "subagent", name, files: [target] };
+}
+
+function installHooks(
+  harness: Harness,
+  hooks: Plugin["hooks"] & object,
+  scope: InstallScope,
+  dryRun: boolean | undefined,
+): InstalledItem {
+  const config = harness.buildHookConfig(hooks);
+  const target = harness.hookInstall(scope);
+
+  if (!config || !target) {
+    return {
+      harness: harness.id,
+      kind: "hook",
+      name: `${hooks.length} hook(s)`,
+      files: [],
+      note: harness.hookInstallNote ?? "hooks not installable for this harness",
+    };
+  }
+
+  if (!dryRun) mergeHooksInto(target, config.hooks);
+  return {
+    harness: harness.id,
+    kind: "hook",
+    name: `${hooks.length} hook(s)`,
+    files: [target],
+    note: harness.hookInstallNote,
+  };
+}
+
+/**
+ * Merge hook groups into the `hooks` key of a JSON config, appending groups per
+ * event and skipping ones already present (idempotent). Preserves all other keys
+ * and refuses to clobber a config that isn't valid JSON.
+ */
+function mergeHooksInto(
+  file: string,
+  hooks: Record<string, unknown[]>,
+): void {
+  let root: Record<string, unknown> = {};
+  if (existsSync(file)) {
+    const raw = readFileSync(file, "utf8").trim();
+    if (raw) {
+      try {
+        root = JSON.parse(raw);
+      } catch (err) {
+        throw new Error(
+          `Refusing to overwrite ${file}: it is not valid JSON (${(err as Error).message}).`,
+        );
+      }
+    }
+  }
+  const existing = (root.hooks as Record<string, unknown[]>) ?? {};
+  for (const [event, groups] of Object.entries(hooks)) {
+    const cur = existing[event] ?? [];
+    const seen = new Set(cur.map((g) => JSON.stringify(g)));
+    for (const g of groups) {
+      if (!seen.has(JSON.stringify(g))) cur.push(g);
+    }
+    existing[event] = cur;
+  }
+  root.hooks = existing;
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, JSON.stringify(root, null, 2) + "\n");
 }
 
 function installMcp(

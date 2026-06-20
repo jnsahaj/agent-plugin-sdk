@@ -1,4 +1,20 @@
-import type { Command, McpServer, Plugin, Skill, Subagent } from "./types.js";
+import type {
+  Command,
+  Hook,
+  HookEvent,
+  McpServer,
+  Plugin,
+  Skill,
+  Subagent,
+} from "./types.js";
+
+const HOOK_EVENTS: HookEvent[] = [
+  "pre-tool-use",
+  "post-tool-use",
+  "stop",
+  "user-prompt-submit",
+  "session-start",
+];
 
 /**
  * Raised when a plugin definition is invalid. Carries every problem found in one
@@ -107,6 +123,31 @@ function checkSubagent(agent: Subagent, index: number, issues: string[]): void {
     issues.push(`${where}: \`prompt\` (the system prompt) is required`);
 }
 
+function checkHook(hook: Hook, index: number, issues: string[]): void {
+  const where = `hooks[${index}]`;
+  if (!hook || typeof hook !== "object") {
+    issues.push(`${where}: must be an object`);
+    return;
+  }
+  if (!hook.event) {
+    issues.push(`${where}: \`event\` is required`);
+  } else if (!HOOK_EVENTS.includes(hook.event)) {
+    issues.push(
+      `${where}: \`event\` must be one of ${HOOK_EVENTS.join(", ")}, got "${hook.event}"`,
+    );
+  }
+  const cmd = hook.command;
+  const ok =
+    typeof cmd === "string"
+      ? cmd.trim().length > 0
+      : !!cmd && typeof cmd === "object" && !!cmd.bash;
+  if (!ok) {
+    issues.push(
+      `${where}: \`command\` is required (a string, or { bash, powershell? })`,
+    );
+  }
+}
+
 function checkMcpServer(
   name: string,
   server: McpServer,
@@ -185,6 +226,8 @@ export function validatePlugin(plugin: Plugin): Plugin {
   for (const [name, server] of Object.entries(plugin.mcpServers ?? {})) {
     checkMcpServer(name, server, issues);
   }
+
+  (plugin.hooks ?? []).forEach((hook, i) => checkHook(hook, i, issues));
 
   const seenAgents = new Set<string>();
   (plugin.subagents ?? []).forEach((agent, i) => {

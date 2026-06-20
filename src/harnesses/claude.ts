@@ -11,6 +11,7 @@ import {
   rewriteArgsToZeroBased,
 } from "./shared.js";
 import { toClaudeEntry } from "./mcp.js";
+import { buildMatcherHooks } from "./hooks.js";
 
 /**
  * Claude Code emitter.
@@ -99,6 +100,10 @@ export const claude: Harness = {
       });
     }
 
+    // Hooks: hooks/hooks.json bundled in the plugin, auto-loaded on install.
+    const hooks = buildMatcherHooks(plugin.hooks ?? [], "claude");
+    if (hooks) files.push({ path: "hooks/hooks.json", content: json(hooks) });
+
     return files;
   },
 
@@ -140,5 +145,18 @@ export const claude: Harness = {
         ? join(homedir(), ".claude", "agents")
         : join(".claude", "agents");
     return join(root, `${name}.md`);
+  },
+
+  buildHookConfig(hooks) {
+    return buildMatcherHooks(hooks, "claude") as
+      | { hooks: Record<string, unknown[]> }
+      | null;
+  },
+
+  hookInstall(scope: InstallScope): string {
+    // Claude reads hooks from settings.json under the "hooks" key.
+    return scope === "global"
+      ? join(homedir(), ".claude", "settings.json")
+      : join(".claude", "settings.json");
   },
 };

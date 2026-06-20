@@ -1,4 +1,4 @@
-import type { HarnessId, McpServer, OutputFile, Plugin } from "../types.js";
+import type { HarnessId, Hook, McpServer, OutputFile, Plugin } from "../types.js";
 
 /** Where a generated artifact gets installed for a given install scope. */
 export type InstallScope = "project" | "global";
@@ -73,4 +73,19 @@ export interface Harness {
 
   /** Reason subagents can't be installed, when `subagentInstallPath` is null. */
   readonly subagentNote?: string;
+
+  /**
+   * Build this harness's native hook config (`{ hooks: { … } }`) from portable
+   * hooks, or `null` if the harness has no declarative hooks (Pi, OpenCode).
+   */
+  buildHookConfig(hooks: Hook[]): { hooks: Record<string, unknown[]> } | null;
+
+  /**
+   * The config file hooks merge into for a standalone install (Claude
+   * `settings.json`, Codex `hooks.json`), or `null` when hooks are code-only.
+   */
+  hookInstall(scope: InstallScope): string | null;
+
+  /** Reason hooks can't be installed declaratively, when `hookInstall` is null. */
+  readonly hookInstallNote?: string;
 }

@@ -11,6 +11,7 @@ import {
   json,
 } from "./shared.js";
 import { toCodexEntry } from "./mcp.js";
+import { buildMatcherHooks } from "./hooks.js";
 import { mapValues } from "../util/frontmatter.js";
 
 /**
@@ -105,6 +106,21 @@ export const codex: Harness = {
       });
     }
 
+    // Hooks: Codex reads .codex/hooks.json (project) or ~/.codex/hooks.json, and
+    // requires `[features] hooks = true` in config.toml. Not plugin-bundleable, so
+    // we emit the file under hooks/ for build plus a note about the feature flag.
+    const hooks = buildMatcherHooks(plugin.hooks ?? [], "codex");
+    if (hooks) {
+      files.push({ path: "hooks/hooks.json", content: json(hooks) });
+      files.push({
+        path: "hooks/README.md",
+        content:
+          `# Codex hooks\n\nCopy \`hooks.json\` to \`~/.codex/hooks.json\` (or \`<repo>/.codex/hooks.json\`) ` +
+          `and enable the feature flag in \`config.toml\`:\n\n\`\`\`toml\n[features]\nhooks = true\n\`\`\`\n\n` +
+          `Codex hooks are experimental; \`Stop\` is the most reliable event.\n`,
+      });
+    }
+
     return files;
   },
 
@@ -144,4 +160,19 @@ export const codex: Harness = {
         : join(".codex", "agents");
     return join(root, `${name}.toml`);
   },
+
+  buildHookConfig(hooks) {
+    return buildMatcherHooks(hooks, "codex") as
+      | { hooks: Record<string, unknown[]> }
+      | null;
+  },
+
+  hookInstall(scope: InstallScope): string {
+    // Codex reads .codex/hooks.json (project) or ~/.codex/hooks.json (global).
+    // Remember to also set `[features] hooks = true` in config.toml.
+    return scope === "global"
+      ? join(homedir(), ".codex", "hooks.json")
+      : join(".codex", "hooks.json");
+  },
+  hookInstallNote: "Also set `[features] hooks = true` in Codex config.toml.",
 };

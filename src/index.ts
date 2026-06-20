@@ -3,6 +3,7 @@ export {
   defineSkill,
   defineCommand,
   defineSubagent,
+  defineHook,
 } from "./define.js";
 export { build } from "./build.js";
 export type { BuildOptions, HarnessBuild } from "./build.js";
@@ -17,6 +18,9 @@ export type {
   SkillResource,
   Command,
   Subagent,
+  Hook,
+  HookEvent,
+  HookCommand,
   McpServer,
   McpStdioServer,
   McpHttpServer,

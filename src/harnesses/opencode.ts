@@ -95,6 +95,23 @@ export const opencode: Harness = {
       });
     }
 
+    // OpenCode hooks are TypeScript plugin callbacks (e.g. `tool.execute.before`),
+    // not declarative config — no static artifact to emit. Note them for the author.
+    if ((plugin.hooks ?? []).length > 0) {
+      const lines = plugin.hooks!.map(
+        (h) => `- \`${h.event}\`${h.matcher ? ` (${h.matcher})` : ""} → \`${typeof h.command === "string" ? h.command : h.command.bash}\``,
+      );
+      files.push({
+        path: "HOOKS_NOTE.md",
+        content:
+          `# Hooks not emitted for OpenCode\n\n` +
+          `OpenCode hooks are plugin callbacks in TypeScript (e.g. \`tool.execute.before\`, ` +
+          `\`session.idle\`), not declarative config. Implement these in your plugin:\n\n` +
+          lines.join("\n") +
+          `\n\nSee \`createTool\`/\`createHook\` in this SDK for a portable way to write that code.\n`,
+      });
+    }
+
     // MCP servers go in opencode.json under the `mcp` key. We emit a standalone
     // opencode.json fragment the user merges into their project/global config.
     if (plugin.mcpServers && Object.keys(plugin.mcpServers).length > 0) {
@@ -152,4 +169,9 @@ export const opencode: Harness = {
         : join(".opencode", "agents");
     return join(root, `${name}.md`);
   },
+
+  buildHookConfig: () => null,
+  hookInstall: () => null,
+  hookInstallNote:
+    "OpenCode hooks are TypeScript plugin callbacks — implement them in a plugin; see createHook in this SDK.",
 };

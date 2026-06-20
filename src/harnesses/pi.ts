@@ -99,6 +99,23 @@ export const pi: Harness = {
       });
     }
 
+    // Pi hooks are TypeScript (`pi.on(event, ...)`), not declarative config, so
+    // there's no static artifact to emit. Note the intended hooks for the author.
+    if ((plugin.hooks ?? []).length > 0) {
+      const lines = plugin.hooks!.map(
+        (h) => `- \`${h.event}\`${h.matcher ? ` (${h.matcher})` : ""} → \`${typeof h.command === "string" ? h.command : h.command.bash}\``,
+      );
+      files.push({
+        path: "HOOKS_NOTE.md",
+        content:
+          `# Hooks not emitted for Pi\n\n` +
+          `Pi hooks are TypeScript event handlers (\`pi.on(...)\` in an extension), ` +
+          `not declarative config. Implement these in your extension's \`index.ts\`:\n\n` +
+          lines.join("\n") +
+          `\n\nSee the Pi extensions docs for the event names and handler signatures.\n`,
+      });
+    }
+
     // Pi has no native, config-file MCP mechanism — MCP tools are bridged in via
     // a TypeScript extension (pi.registerTool). We cannot emit a static artifact
     // Pi will load, so we leave a note naming the servers and the integration path
@@ -150,6 +167,11 @@ export const pi: Harness = {
   subagentInstallPath: () => null,
   subagentNote:
     "Pi has no subagent concept. Port the behavior to a Pi skill or a TS extension.",
+
+  buildHookConfig: () => null,
+  hookInstall: () => null,
+  hookInstallNote:
+    "Pi hooks are TypeScript (`pi.on(...)`) — implement them in an extension; see createHook in this SDK.",
 };
 
 function formatAuthor(a: NonNullable<Plugin["author"]>): string {

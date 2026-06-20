@@ -1,4 +1,4 @@
-import type { Command, Plugin, Skill, Subagent } from "./types.js";
+import type { Command, Hook, Plugin, Skill, Subagent } from "./types.js";
 
 /**
  * Define a portable Agent Skill.
@@ -49,6 +49,24 @@ export function defineCommand(command: Command): Command {
  */
 export function defineSubagent(subagent: Subagent): Subagent {
   return subagent;
+}
+
+/**
+ * Define a portable lifecycle hook.
+ *
+ * ```ts
+ * const planReview = defineHook({
+ *   event: "pre-tool-use",
+ *   matcher: "ExitPlanMode",
+ *   command: "plannotator",
+ *   timeout: 345600,
+ *   // same intent, different native event on Codex:
+ *   harness: { codex: { event: "Stop", matcher: undefined } },
+ * });
+ * ```
+ */
+export function defineHook(hook: Hook): Hook {
+  return hook;
 }
 
 /**
