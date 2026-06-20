@@ -97,11 +97,35 @@ surrounding packaging differ.
 diagnostics) and discovered by OpenCode's running server, in addition to matching the
 documented Claude Code and Codex formats.
 
+### Slash commands ✅
+
+One `defineCommand(...)` compiles to each harness's native command/prompt file.
+
+| | Claude Code | Codex | Pi | OpenCode |
+|---|---|---|---|---|
+| File | `commands/<n>.md` | `prompts/<n>.md` | `prompts/<n>.md` | `commands/<n>.md` |
+| Bundled in plugin | ✅ | ❌ (home-only) | ✅ (`pi.prompts`) | ✅ |
+| `allowed-tools` | ✅ | — | — | — |
+| `model` | ✅ | — | — | ✅ |
+| Install (project) | `.claude/commands/` | `~/.codex/prompts/` * | `.pi/prompts/` | `.opencode/commands/` |
+
+\* Codex custom prompts are **global-only** and can't ship inside a plugin — the SDK
+installs them to `~/.codex/prompts/` and tells you so.
+
+**Portable arguments:** write `$ARGUMENTS` (all args, identical everywhere) and `$1`,
+`$2`, … (1-based positional). Claude Code is natively 0-based, so the SDK rewrites
+`$1`→`$ARGUMENTS[0]` for Claude automatically — your `$1` means "first argument" on
+every harness.
+
+**Verified live:** generated commands are parsed by Pi's own template loader (and its
+argument substitution expands `$1`/`$ARGUMENTS` correctly) and discovered by OpenCode's
+running server.
+
 ### Roadmap
 
-Following features are being added one at a time, each implemented and verified across
-all four harnesses before moving on: slash commands, context/instruction files
-(`AGENTS.md`/`CLAUDE.md`), MCP servers, and permission hints.
+More features are being added one at a time, each implemented and verified across all
+four harnesses before moving on: context/instruction files (`AGENTS.md`/`CLAUDE.md`),
+MCP servers, and permission hints.
 
 ## API
 

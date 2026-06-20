@@ -3,7 +3,7 @@ import { join } from "node:path";
 import type { OutputFile, Plugin } from "../types.js";
 import { compact } from "../util/frontmatter.js";
 import type { Harness, InstallScope } from "./types.js";
-import { emitSkillDir, json } from "./shared.js";
+import { emitCommandFile, emitSkillDir, json } from "./shared.js";
 
 /**
  * Codex (OpenAI) emitter.
@@ -47,6 +47,21 @@ export const codex: Harness = {
       files.push(...emitSkillDir(skill, frontmatter, "skills"));
     }
 
+    // Codex custom prompts cannot be bundled inside a .codex-plugin and are not
+    // project-scoped — they live only in ~/.codex/prompts/. We still emit them
+    // under prompts/ so `build` output is complete and inspectable; `install`
+    // places them in the user's Codex home. Frontmatter is minimal (description,
+    // argument-hint) and Codex is natively 1-based, so the body passes through.
+    for (const command of plugin.commands ?? []) {
+      const frontmatter = compact({
+        description: command.description,
+        "argument-hint": command.argumentHint,
+      });
+      files.push(
+        emitCommandFile(command.name, frontmatter, command.body, "prompts"),
+      );
+    }
+
     return files;
   },
 
@@ -57,5 +72,12 @@ export const codex: Harness = {
         ? join(homedir(), ".agents", "skills")
         : join(".agents", "skills");
     return join(root, name);
+  },
+
+  commandsGlobalOnly: true,
+
+  commandInstallPath(_scope: InstallScope, name: string): string {
+    // Always the Codex home prompts dir, regardless of requested scope.
+    return join(homedir(), ".codex", "prompts", `${name}.md`);
   },
 };

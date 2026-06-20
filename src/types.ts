@@ -72,6 +72,40 @@ export interface Skill {
   resources?: SkillResource[];
 }
 
+/**
+ * A portable custom slash command.
+ *
+ * Compiles to a native command/prompt markdown file in each harness. The body is
+ * a prompt template the agent runs when the command is invoked.
+ *
+ * ## Argument templating (portable)
+ * - `$ARGUMENTS` — all arguments as one string. **Identical on every harness** —
+ *   prefer this.
+ * - `$1`, `$2`, … — positional args, **1-based**. Authored 1-based here (matching
+ *   Codex, Pi and OpenCode); the Claude Code emitter rewrites them to Claude's
+ *   0-based form automatically, so `$1` means "first argument" everywhere.
+ *
+ * Harnesses also support `` !`shell` `` injection and `@file` references in the
+ * body (Claude Code, OpenCode); those are passed through untouched.
+ */
+export interface Command {
+  /** Command id. Becomes the filename and the `/`-invocation name. Kebab-case. */
+  name: string;
+  /** One-line summary shown in the command menu / used for auto-invocation. */
+  description: string;
+  /** The prompt template run when the command is invoked. See argument templating above. */
+  body: string;
+  /** Autocomplete hint for arguments, e.g. `[issue-number]` or `<pr-url>`. */
+  argumentHint?: string;
+  /**
+   * Tools the command is pre-approved to use while running. Emitted where the
+   * harness supports it (Claude Code `allowed-tools`); ignored elsewhere.
+   */
+  allowedTools?: string[];
+  /** Model override for this command. Emitted where supported (Claude Code, OpenCode). */
+  model?: string;
+}
+
 /** Author/publisher info recorded in generated plugin manifests. */
 export interface PluginAuthor {
   name: string;
@@ -97,6 +131,8 @@ export interface Plugin {
   license?: string;
   /** Agent Skills shipped by this plugin. */
   skills?: Skill[];
+  /** Custom slash commands shipped by this plugin. */
+  commands?: Command[];
 }
 
 /** Identifiers for the supported target harnesses. */

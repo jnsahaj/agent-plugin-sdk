@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { existsSync } from "node:fs";
-import { isAbsolute, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { HarnessId, Plugin } from "./types.js";
 import { allHarnessIds } from "./harnesses/index.js";
@@ -203,13 +203,17 @@ function runInstall(plugin: Plugin, args: Args): void {
     dryRun: args.dryRun,
   });
   const verb = args.dryRun ? "Would install" : "Installed";
-  console.log(`\n  ${bold(plugin.id)} — ${verb} skills (${scope})\n`);
+  console.log(`\n  ${bold(plugin.id)} — ${verb} (${scope})\n`);
   if (installed.length === 0) {
-    console.log("  (no skills in this plugin)\n");
+    console.log("  (no skills or commands in this plugin)\n");
     return;
   }
   for (const r of installed) {
-    console.log(`  ${tick()} ${pad(r.harness)} ${r.skill} → ${r.dir}`);
+    const dest = r.kind === "skill" ? dirname(r.files[0] ?? "") : r.files[0];
+    console.log(
+      `  ${tick()} ${pad(r.harness)} ${pad6(r.kind)} ${r.name} → ${dest}`,
+    );
+    if (r.note) console.log(`           ${dim("↳ " + r.note)}`);
   }
   console.log("");
 }
@@ -218,12 +222,17 @@ function runCheck(plugin: Plugin): void {
   // build() validates; if we got here the plugin already loaded, so validate explicitly.
   build(plugin, { targets: [allHarnessIds[0]!] });
   const skills = plugin.skills?.length ?? 0;
-  console.log(`  ${tick()} ${bold(plugin.id)} is valid (${skills} skill(s)).`);
+  const commands = plugin.commands?.length ?? 0;
+  console.log(
+    `  ${tick()} ${bold(plugin.id)} is valid (${skills} skill(s), ${commands} command(s)).`,
+  );
 }
 
 const bold = (s: string) => `\x1b[1m${s}\x1b[0m`;
+const dim = (s: string) => `\x1b[2m${s}\x1b[0m`;
 const tick = () => `\x1b[32m✓\x1b[0m`;
 const pad = (s: string) => s.padEnd(10);
+const pad6 = (s: string) => s.padEnd(7);
 
 main().catch((err) => {
   console.error(err);

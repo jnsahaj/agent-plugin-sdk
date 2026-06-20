@@ -1,4 +1,4 @@
-import { definePlugin, defineSkill } from "agent-plugin-sdk";
+import { definePlugin, defineSkill, defineCommand } from "agent-plugin-sdk";
 
 const diffReview = defineSkill({
   name: "diff-review",
@@ -28,6 +28,17 @@ Keep the summary under 72 chars, imperative mood.
   ],
 });
 
+const commit = defineCommand({
+  name: "commit",
+  description:
+    "Stage and commit the current changes with a Conventional Commits message.",
+  argumentHint: "[scope]",
+  allowedTools: ["Bash(git add *)", "Bash(git commit *)"],
+  body: `Stage all changes and write a Conventional Commits message for them.
+If a scope was given, use it: $1.
+Full arguments: $ARGUMENTS`,
+});
+
 export default definePlugin({
   id: "git-helper",
   version: "1.0.0",
@@ -35,4 +46,5 @@ export default definePlugin({
   author: { name: "Sahaj Jain" },
   license: "MIT",
   skills: [diffReview],
+  commands: [commit],
 });

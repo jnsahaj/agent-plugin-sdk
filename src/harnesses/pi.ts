@@ -3,7 +3,7 @@ import { join } from "node:path";
 import type { OutputFile, Plugin } from "../types.js";
 import { compact } from "../util/frontmatter.js";
 import type { Harness, InstallScope } from "./types.js";
-import { emitSkillDir, json } from "./shared.js";
+import { emitCommandFile, emitSkillDir, json } from "./shared.js";
 
 /**
  * Pi (earendil-works/pi) emitter.
@@ -22,6 +22,8 @@ export const pi: Harness = {
 
   emit(plugin: Plugin): OutputFile[] {
     const files: OutputFile[] = [];
+    const hasSkills = (plugin.skills ?? []).length > 0;
+    const hasCommands = (plugin.commands ?? []).length > 0;
 
     files.push({
       path: "package.json",
@@ -36,7 +38,11 @@ export const pi: Harness = {
             : undefined,
           homepage: plugin.homepage,
           license: plugin.license,
-          pi: { skills: ["./skills"] },
+          // Pi auto-discovers a prompts/ dir as slash commands and skills/ as skills.
+          pi: compact({
+            skills: hasSkills ? ["./skills"] : undefined,
+            prompts: hasCommands ? ["./prompts"] : undefined,
+          }),
         }),
       ),
     });
@@ -53,6 +59,17 @@ export const pi: Harness = {
       files.push(...emitSkillDir(skill, frontmatter, "skills"));
     }
 
+    // Pi prompt templates are natively 1-based, so the body passes through.
+    for (const command of plugin.commands ?? []) {
+      const frontmatter = compact({
+        description: command.description,
+        "argument-hint": command.argumentHint,
+      });
+      files.push(
+        emitCommandFile(command.name, frontmatter, command.body, "prompts"),
+      );
+    }
+
     return files;
   },
 
@@ -62,6 +79,14 @@ export const pi: Harness = {
         ? join(homedir(), ".pi", "agent", "skills")
         : join(".pi", "skills");
     return join(root, name);
+  },
+
+  commandInstallPath(scope: InstallScope, name: string): string {
+    const root =
+      scope === "global"
+        ? join(homedir(), ".pi", "agent", "prompts")
+        : join(".pi", "prompts");
+    return join(root, `${name}.md`);
   },
 };
 

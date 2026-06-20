@@ -3,7 +3,7 @@ import { join } from "node:path";
 import type { OutputFile, Plugin } from "../types.js";
 import { compact } from "../util/frontmatter.js";
 import type { Harness, InstallScope } from "./types.js";
-import { emitSkillDir, json } from "./shared.js";
+import { emitCommandFile, emitSkillDir, json } from "./shared.js";
 
 /**
  * OpenCode (sst/opencode) emitter.
@@ -47,6 +47,19 @@ export const opencode: Harness = {
       files.push(...emitSkillDir(skill, frontmatter, "skills"));
     }
 
+    // OpenCode commands live in commands/ (plural). Body is native 1-based and
+    // supports !`shell`/@file injection, all passed through. allowed-tools is not
+    // an OpenCode command field, so it is dropped here.
+    for (const command of plugin.commands ?? []) {
+      const frontmatter = compact({
+        description: command.description,
+        model: command.model,
+      });
+      files.push(
+        emitCommandFile(command.name, frontmatter, command.body, "commands"),
+      );
+    }
+
     return files;
   },
 
@@ -56,5 +69,13 @@ export const opencode: Harness = {
         ? join(homedir(), ".config", "opencode", "skills")
         : join(".opencode", "skills");
     return join(root, name);
+  },
+
+  commandInstallPath(scope: InstallScope, name: string): string {
+    const root =
+      scope === "global"
+        ? join(homedir(), ".config", "opencode", "commands")
+        : join(".opencode", "commands");
+    return join(root, `${name}.md`);
   },
 };

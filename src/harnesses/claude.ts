@@ -3,7 +3,12 @@ import { join } from "node:path";
 import type { OutputFile, Plugin } from "../types.js";
 import { compact } from "../util/frontmatter.js";
 import type { Harness, InstallScope } from "./types.js";
-import { emitSkillDir, json } from "./shared.js";
+import {
+  emitCommandFile,
+  emitSkillDir,
+  json,
+  rewriteArgsToZeroBased,
+} from "./shared.js";
 
 /**
  * Claude Code emitter.
@@ -45,6 +50,23 @@ export const claude: Harness = {
       files.push(...emitSkillDir(skill, frontmatter, "skills"));
     }
 
+    for (const command of plugin.commands ?? []) {
+      const frontmatter = compact({
+        description: command.description,
+        "argument-hint": command.argumentHint,
+        "allowed-tools": command.allowedTools?.join(" "),
+        model: command.model,
+      });
+      files.push(
+        emitCommandFile(
+          command.name,
+          frontmatter,
+          rewriteArgsToZeroBased(command.body),
+          "commands",
+        ),
+      );
+    }
+
     return files;
   },
 
@@ -54,5 +76,13 @@ export const claude: Harness = {
         ? join(homedir(), ".claude", "skills")
         : join(".claude", "skills");
     return join(root, name);
+  },
+
+  commandInstallPath(scope: InstallScope, name: string): string {
+    const root =
+      scope === "global"
+        ? join(homedir(), ".claude", "commands")
+        : join(".claude", "commands");
+    return join(root, `${name}.md`);
   },
 };

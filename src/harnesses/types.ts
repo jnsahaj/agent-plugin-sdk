@@ -28,4 +28,17 @@ export interface Harness {
    * locally. `name` is the skill name. Returns an absolute path.
    */
   skillInstallDir(scope: InstallScope, name: string): string;
+
+  /**
+   * Absolute path of the `<name>.md` file a generated command installs to, or
+   * `null` if this harness cannot install commands at the requested scope.
+   */
+  commandInstallPath(scope: InstallScope, name: string): string | null;
+
+  /**
+   * True when this harness only supports global (home-dir) command install —
+   * e.g. Codex custom prompts live in `~/.codex/prompts/` and are never
+   * project-scoped. Used to warn when a project install is requested.
+   */
+  readonly commandsGlobalOnly?: boolean;
 }

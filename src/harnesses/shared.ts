@@ -35,3 +35,37 @@ export function emitSkillDir(
 export function json(data: unknown): string {
   return JSON.stringify(data, null, 2) + "\n";
 }
+
+/**
+ * Emit a command markdown file (`<dirPrefix>/<name>.md`) with the harness's
+ * frontmatter and a body. The body is taken as-is; callers transform argument
+ * tokens first where needed.
+ */
+export function emitCommandFile(
+  name: string,
+  frontmatter: Record<string, unknown>,
+  body: string,
+  dirPrefix: string,
+): OutputFile {
+  return {
+    path: `${dirPrefix}/${name}.md`,
+    content: renderFrontmatterDoc(frontmatter, body),
+  };
+}
+
+/**
+ * Rewrite portable 1-based positional argument tokens (`$1`, `$2`, …) to Claude
+ * Code's 0-based explicit form (`$ARGUMENTS[0]`, `$ARGUMENTS[1]`, …).
+ *
+ * Claude treats `$1` as the *second* argument (0-based), while Codex/Pi/OpenCode
+ * treat it as the first. Authors write 1-based; only Claude needs translation so
+ * `$1` means "first argument" on every harness.
+ *
+ * `$ARGUMENTS`, escaped `\$1`, and `$$1` are left untouched.
+ */
+export function rewriteArgsToZeroBased(body: string): string {
+  return body.replace(/(?<![\\\w$])\$([1-9]\d*)\b/g, (_m, digits: string) => {
+    const n = Number.parseInt(digits, 10);
+    return `$ARGUMENTS[${n - 1}]`;
+  });
+}

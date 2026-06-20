@@ -1,4 +1,4 @@
-import type { Plugin, Skill } from "./types.js";
+import type { Command, Plugin, Skill } from "./types.js";
 
 /**
  * Raised when a plugin definition is invalid. Carries every problem found in one
@@ -62,6 +62,33 @@ function checkSkill(skill: Skill, index: number, issues: string[]): void {
   }
 }
 
+function checkCommand(command: Command, index: number, issues: string[]): void {
+  const where = command?.name
+    ? `command "${command.name}"`
+    : `commands[${index}]`;
+
+  if (!command || typeof command !== "object") {
+    issues.push(`${where}: must be an object`);
+    return;
+  }
+
+  if (!command.name) {
+    issues.push(`${where}: \`name\` is required`);
+  } else if (!KEBAB.test(command.name)) {
+    issues.push(
+      `${where}: \`name\` must be kebab-case (lowercase letters, digits, single hyphens), got "${command.name}"`,
+    );
+  }
+
+  if (!command.description) {
+    issues.push(`${where}: \`description\` is required`);
+  }
+
+  if (!command.body || !command.body.trim()) {
+    issues.push(`${where}: \`body\` (the prompt template) is required`);
+  }
+}
+
 /**
  * Validate a plugin definition, throwing {@link PluginValidationError} with every
  * issue found. Returns the plugin unchanged on success for convenient chaining.
@@ -89,14 +116,25 @@ export function validatePlugin(plugin: Plugin): Plugin {
     issues.push(`\`version\` must be semver-like, got "${plugin.version}"`);
   }
 
-  const seen = new Set<string>();
+  const seenSkills = new Set<string>();
   (plugin.skills ?? []).forEach((skill, i) => {
     checkSkill(skill, i, issues);
     if (skill?.name) {
-      if (seen.has(skill.name)) {
+      if (seenSkills.has(skill.name)) {
         issues.push(`duplicate skill name "${skill.name}"`);
       }
-      seen.add(skill.name);
+      seenSkills.add(skill.name);
+    }
+  });
+
+  const seenCommands = new Set<string>();
+  (plugin.commands ?? []).forEach((command, i) => {
+    checkCommand(command, i, issues);
+    if (command?.name) {
+      if (seenCommands.has(command.name)) {
+        issues.push(`duplicate command name "${command.name}"`);
+      }
+      seenCommands.add(command.name);
     }
   });
 

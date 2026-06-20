@@ -1,4 +1,4 @@
-import type { Plugin, Skill } from "./types.js";
+import type { Command, Plugin, Skill } from "./types.js";
 
 /**
  * Define a portable Agent Skill.
@@ -17,6 +17,22 @@ import type { Plugin, Skill } from "./types.js";
  */
 export function defineSkill(skill: Skill): Skill {
   return skill;
+}
+
+/**
+ * Define a portable custom slash command.
+ *
+ * ```ts
+ * const fixIssue = defineCommand({
+ *   name: "fix-issue",
+ *   description: "Fix a GitHub issue end to end.",
+ *   argumentHint: "[issue-number]",
+ *   body: `Fix issue #$1 following our coding standards, then write tests.`,
+ * });
+ * ```
+ */
+export function defineCommand(command: Command): Command {
+  return command;
 }
 
 /**
