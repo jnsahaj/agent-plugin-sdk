@@ -23,7 +23,11 @@ const plugin = definePlugin({
       name: "code-reviewer",
       description: "Reviews code for bugs. Use after writing code.",
       tools: ["Read", "Grep"],
-      model: { claude: "opus", codex: "gpt-5.4-mini", opencode: "anthropic/claude-sonnet-4" },
+      harness: {
+        claude: { model: "opus" },
+        codex: { model: "gpt-5.4-mini" },
+        opencode: { model: "anthropic/claude-sonnet-4" },
+      },
       prompt: "You are a meticulous reviewer.\nFlag bugs and missing tests.",
     }),
   ],
@@ -57,10 +61,14 @@ describe("subagent emission across harnesses", () => {
     expect(body).toContain("meticulous reviewer");
   });
 
-  it("Pi: emits a note, no agent artifact", () => {
+  it("Pi: no agent artifact, an unsupported-feature warning instead", () => {
+    const piBuild = builds.find((x) => x.harness === "pi")!;
     const f = harness(builds, "pi");
-    expect(f.has("SUBAGENTS_NOTE.md")).toBe(true);
-    expect(f.get("SUBAGENTS_NOTE.md")).toContain("code-reviewer");
     expect([...f.keys()].some((k) => k.startsWith("agents/"))).toBe(false);
+    const w = piBuild.warnings.find(
+      (x) => x.type === "unsupported-feature" && x.feature === "subagents",
+    );
+    expect(w).toBeTruthy();
+    expect(w?.type === "unsupported-feature" && w.items).toContain("code-reviewer");
   });
 });

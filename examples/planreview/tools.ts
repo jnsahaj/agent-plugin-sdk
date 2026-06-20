@@ -1,14 +1,14 @@
 // The shared tool logic for the `planreview` plugin — written ONCE.
 //
 // The SDK compiles these handlers into an MCP server (Claude/Codex), a Pi
-// extension, and an OpenCode plugin. They are plain, dependency-free Node so the
-// generated MCP server runs with `node` out of the box (no bundler needed).
+// extension, and an OpenCode plugin. They are plain Node + the SDK runtime, so
+// the build copies this file into each harness output and the glue imports it.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { defineTool, text, json, error } from "agent-plugin-sdk/runtime";
 
 /** Run `git diff` (optionally staged) in the working dir and return it. */
-const reviewDiff = defineTool({
+const reviewDiff = defineTool<{ staged?: boolean }>({
   name: "review_diff",
   description:
     "Capture the current git diff for review. Use before opening a PR or when the user asks what changed.",
@@ -29,13 +29,13 @@ const reviewDiff = defineTool({
         ? text(`Changes to review:\n\n${out}`)
         : text("No changes to review — the working tree is clean.");
     } catch (err) {
-      return error(`Could not read the git diff: ${err.message}`);
+      return error(`Could not read the git diff: ${(err as Error).message}`);
     }
   },
 });
 
 /** Read a file and return its contents wrapped with annotation instructions. */
-const annotateFile = defineTool({
+const annotateFile = defineTool<{ path: string }>({
   name: "annotate_file",
   description:
     "Load a markdown or text file for annotation. Returns its contents so you can mark it up and propose edits.",
@@ -44,7 +44,7 @@ const annotateFile = defineTool({
     properties: { path: { type: "string", description: "File path to annotate." } },
     required: ["path"],
   },
-  execute({ path }, ctx) {
+  execute({ path }) {
     try {
       const body = readFileSync(path, "utf8");
       return json({
@@ -55,7 +55,7 @@ const annotateFile = defineTool({
           "Review the contents above, then propose specific, line-referenced annotations.",
       });
     } catch (err) {
-      return error(`Could not read ${path}: ${err.message}`);
+      return error(`Could not read ${path}: ${(err as Error).message}`);
     }
   },
 });

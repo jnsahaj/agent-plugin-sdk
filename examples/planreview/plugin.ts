@@ -11,7 +11,7 @@ import {
  *
  * Author once here; `agent-plugin build` compiles it to native artifacts for
  * Claude Code, Codex, Pi, and OpenCode. The shared tool logic lives in
- * `tools.mjs` and is wired into each harness's runtime automatically.
+ * `tools.ts` and is wired into each harness's runtime automatically.
  */
 
 // ── Skills ──────────────────────────────────────────────────────────────────
@@ -74,7 +74,13 @@ const prReviewer = defineSubagent({
   description:
     "Reviews a diff for correctness, security, and missing tests. Use before opening a PR.",
   tools: ["Read", "Grep", "Bash(git diff *)"],
-  model: { claude: "opus", codex: "gpt-5.4-mini", opencode: "anthropic/claude-sonnet-4" },
+  // Per-harness model overrides ride the namespaced `harness` bag (the
+  // providerOptions pattern): each target reads only its own typed key.
+  harness: {
+    claude: { model: "opus" },
+    codex: { model: "gpt-5.4-mini" },
+    opencode: { model: "anthropic/claude-sonnet-4" },
+  },
   prompt: `You are a meticulous PR reviewer. Review the diff and report, grouped by
 severity (blocker / warn / nit): correctness bugs, security issues, and missing test
 coverage. Cite file:line. Do not make edits.`,
@@ -128,5 +134,5 @@ This project uses planreview for interactive plan and code review.
       env: { GITHUB_TOKEN: "${GITHUB_TOKEN}" },
     },
   },
-  tools: { module: "./tools.mjs", names: ["review_diff", "annotate_file"] },
+  tools: { module: "./tools.ts", names: ["review_diff", "annotate_file"] },
 });

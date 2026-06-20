@@ -12,7 +12,7 @@ import {
 } from "./shared.js";
 import { toClaudeEntry } from "./mcp.js";
 import { buildMatcherHooks } from "./hooks.js";
-import { mcpServerEntry, serverModulePath, toolServerMcp } from "./tools.js";
+import { mcpServerEntry, toolServerMcp } from "./tools.js";
 
 /**
  * Claude Code emitter.
@@ -25,8 +25,20 @@ import { mcpServerEntry, serverModulePath, toolServerMcp } from "./tools.js";
  * others). `allowed-tools` is the documented space/comma list form.
  */
 export const claude: Harness = {
+  specificationVersion: "v1",
   id: "claude",
   displayName: "Claude Code",
+
+  // Claude Code is the reference harness: it natively supports every portable feature.
+  supports: {
+    instructions: true,
+    skills: true,
+    commands: true,
+    subagents: true,
+    hooks: true,
+    mcpServers: true,
+    tools: true,
+  },
 
   contextFileName: "CLAUDE.md",
 
@@ -85,7 +97,7 @@ export const claude: Harness = {
         description: command.description,
         "argument-hint": command.argumentHint,
         "allowed-tools": command.allowedTools?.join(" "),
-        model: command.model,
+        model: command.harness?.claude?.model,
       });
       files.push(
         emitCommandFile(
@@ -103,7 +115,7 @@ export const claude: Harness = {
         name: agent.name,
         description: agent.description,
         tools: agent.tools?.join(", "),
-        model: agent.model?.claude,
+        model: agent.harness?.claude?.model,
       });
       files.push({
         path: `agents/${agent.name}.md`,
@@ -122,9 +134,8 @@ export const claude: Harness = {
         toolServerMcp("${CLAUDE_PLUGIN_ROOT}"),
       );
       files.push({
-        path: "mcp/server.mjs",
-        content: mcpServerEntry(plugin.id, serverModulePath(plugin.tools)),
-        executable: true,
+        path: "mcp/server.ts",
+        content: mcpServerEntry(plugin.id),
       });
     }
     if (Object.keys(mcpEntries).length > 0) {

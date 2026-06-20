@@ -10,12 +10,15 @@ export {
   json,
   error,
   contentToText,
+  listTools,
+  callTool,
 } from "./tool.js";
 export type {
   Tool,
   ToolContext,
   ToolResult,
   ToolContent,
+  ToolInfo,
   JsonSchema,
 } from "./tool.js";
 export { runMcpStdio } from "./mcp.js";

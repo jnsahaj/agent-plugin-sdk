@@ -1,27 +1,61 @@
 import type { HarnessId, Hook, McpServer, OutputFile, Plugin } from "../types.js";
+import type { BuildWarning, Feature } from "../warnings.js";
 
 /** Where a generated artifact gets installed for a given install scope. */
 export type InstallScope = "project" | "global";
 
 /**
- * A target harness. Each implementation owns *all* knowledge about one harness:
- * how to translate portable features into that harness's native files, and where
- * those files get installed.
+ * Context handed to a harness's {@link Harness.emit}. The emitter receives a
+ * plugin already projected down to the features this harness supports (the
+ * driver in `emit.ts` strips and warns about unsupported features centrally), so
+ * `emit` is a *pure translator* — it never decides what it can't do.
  *
- * Adding a new feature (commands, hooks, mcp…) means extending {@link emit} for
- * each harness — the per-harness translation logic stays colocated here rather
- * than scattered across feature modules.
+ * `warn` is for the finer, option-level case: a feature is emitted, but one
+ * field can't be represented (e.g. a per-command model on a harness whose
+ * prompts have no model field). Mirrors how an ai-sdk provider pushes a
+ * `LanguageModelV2CallWarning` for an unsupported setting.
+ */
+export interface EmitContext {
+  warn(warning: BuildWarning): void;
+}
+
+/**
+ * A target harness — our analog of an ai-sdk `ProviderV2`. Each implementation
+ * owns *all* knowledge about one harness: which portable features it supports,
+ * how to translate them into native files, and where those files get installed.
+ *
+ * The version-suffixed contract (`specificationVersion`) lets the driver detect
+ * a mismatched implementation, the way ai-sdk gates on `specificationVersion`.
  */
 export interface Harness {
+  /** Spec version this harness implements. Bumped on a breaking spec change. */
+  readonly specificationVersion: "v1";
   readonly id: HarnessId;
   /** Human-readable name for CLI output. */
   readonly displayName: string;
 
   /**
-   * Translate a (already-validated) plugin into a native artifact tree. Returned
-   * paths are relative to this harness's output root (`<outDir>/<id>/`).
+   * The capability map: which portable {@link Feature}s this harness can emit
+   * natively. The single declarative source of truth for common-vs-bespoke —
+   * the driver consults it to decide emit-or-warn, and docs/tests read it as the
+   * support matrix. (ai-sdk's analog is per-model capability data like
+   * `supportedUrls`.)
    */
-  emit(plugin: Plugin): OutputFile[];
+  readonly supports: Readonly<Record<Feature, boolean>>;
+
+  /**
+   * Optional per-feature explanation used in an `unsupported-feature` warning,
+   * telling the author what to do instead (e.g. "Pi hooks are TypeScript…").
+   * Falls back to a generic message when absent.
+   */
+  readonly unsupportedDetails?: Partial<Record<Feature, string>>;
+
+  /**
+   * Translate a (already-validated, already feature-projected) plugin into a
+   * native artifact tree. Returned paths are relative to this harness's output
+   * root (`<outDir>/<id>/`). Use `ctx.warn` for option-level degradation.
+   */
+  emit(plugin: Plugin, ctx: EmitContext): OutputFile[];
 
   /**
    * The directory a generated skill should be copied into when installing

@@ -1,4 +1,5 @@
 import type { Command, Hook, Plugin, Skill, Subagent } from "./types.js";
+import type { Harness } from "./harnesses/types.js";
 
 /**
  * Define a portable Agent Skill.
@@ -83,4 +84,25 @@ export function defineHook(hook: Hook): Hook {
  */
 export function definePlugin(plugin: Plugin): Plugin {
   return plugin;
+}
+
+/**
+ * Define a custom target harness — the analog of authoring an ai-sdk provider
+ * package. A thin identity helper that type-checks a {@link Harness}
+ * implementation (its `supports` capability map, `emit` translator, and install
+ * paths) at the definition site.
+ *
+ * ```ts
+ * export const gemini = defineHarness({
+ *   specificationVersion: "v1",
+ *   id: "gemini",
+ *   displayName: "Gemini CLI",
+ *   supports: { instructions: true, skills: true, commands: true,
+ *               subagents: false, hooks: true, mcpServers: true, tools: true },
+ *   // …emit + install paths
+ * });
+ * ```
+ */
+export function defineHarness(harness: Harness): Harness {
+  return harness;
 }

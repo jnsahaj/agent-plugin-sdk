@@ -2,7 +2,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import type { OutputFile, Plugin } from "../types.js";
 import { compact } from "../util/frontmatter.js";
-import type { Harness, InstallScope } from "./types.js";
+import type { EmitContext, Harness, InstallScope } from "./types.js";
 import {
   codexAgentToml,
   emitCommandFile,
@@ -12,7 +12,7 @@ import {
 } from "./shared.js";
 import { toCodexEntry } from "./mcp.js";
 import { buildMatcherHooks } from "./hooks.js";
-import { mcpServerEntry, serverModulePath, toolServerMcp } from "./tools.js";
+import { mcpServerEntry, toolServerMcp } from "./tools.js";
 import { mapValues } from "../util/frontmatter.js";
 
 /**
@@ -28,12 +28,25 @@ import { mapValues } from "../util/frontmatter.js";
  * here, so it is dropped for this target.
  */
 export const codex: Harness = {
+  specificationVersion: "v1",
   id: "codex",
   displayName: "Codex",
 
+  // Codex supports every portable feature natively (subagents as TOML, hooks via
+  // .codex/hooks.json, MCP via a bundled .mcp.json).
+  supports: {
+    instructions: true,
+    skills: true,
+    commands: true,
+    subagents: true,
+    hooks: true,
+    mcpServers: true,
+    tools: true,
+  },
+
   contextFileName: "AGENTS.md",
 
-  emit(plugin: Plugin): OutputFile[] {
+  emit(plugin: Plugin, ctx: EmitContext): OutputFile[] {
     const files: OutputFile[] = [];
     const hasMcp =
       !!plugin.mcpServers && Object.keys(plugin.mcpServers).length > 0;
@@ -88,12 +101,24 @@ export const codex: Harness = {
     // can't be bundled in a .codex-plugin, but ARE project-scoped (.codex/agents/),
     // so we emit them under agents/ for build and install them per-scope.
     for (const agent of plugin.subagents ?? []) {
+      // Codex agents have no per-agent tool allowlist; warn rather than silently
+      // dropping a `tools` restriction the author set (ai-sdk `unsupported-setting`).
+      if (agent.tools?.length) {
+        ctx.warn({
+          type: "unsupported-option",
+          harness: "codex",
+          feature: "subagents",
+          option: "tools",
+          items: [agent.name],
+          details: "Codex agents have no per-agent tool allowlist.",
+        });
+      }
       files.push({
         path: `agents/${agent.name}.toml`,
         content: codexAgentToml({
           name: agent.name,
           description: agent.description,
-          model: agent.model?.codex,
+          model: agent.harness?.codex?.model,
           developerInstructions: agent.prompt,
         }),
       });
@@ -109,9 +134,8 @@ export const codex: Harness = {
     if (plugin.tools) {
       mcpEntries[`${plugin.id}-tools`] = toCodexEntry(toolServerMcp("."));
       files.push({
-        path: "mcp/server.mjs",
-        content: mcpServerEntry(plugin.id, serverModulePath(plugin.tools)),
-        executable: true,
+        path: "mcp/server.ts",
+        content: mcpServerEntry(plugin.id),
       });
     }
     if (hasMcpFile) {

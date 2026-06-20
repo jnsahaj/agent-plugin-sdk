@@ -24,7 +24,10 @@ const plugin = definePlugin({
       description: "Fix a GitHub issue.",
       argumentHint: "[issue-number]",
       allowedTools: ["Bash(gh *)"],
-      model: "claude-sonnet-4-6",
+      harness: {
+        claude: { model: "sonnet" },
+        opencode: { model: "anthropic/claude-sonnet-4" },
+      },
       body: "Fix issue #$1 titled \"$2\".\nUse all of: $ARGUMENTS",
     }),
   ],
@@ -40,7 +43,7 @@ describe("command emission across harnesses", () => {
       expect(fm.description).toBe("Fix a GitHub issue.");
       expect(fm["argument-hint"]).toBe("[issue-number]");
       expect(fm["allowed-tools"]).toBe("Bash(gh *)");
-      expect(fm.model).toBe("claude-sonnet-4-6");
+      expect(fm.model).toBe("sonnet"); // from harness.claude
     });
     it("rewrites 1-based $N to 0-based $ARGUMENTS[n-1]", () => {
       expect(body).toContain("issue #$ARGUMENTS[0]");
@@ -78,7 +81,7 @@ describe("command emission across harnesses", () => {
     it("emits commands/<name>.md (plural) with description/model", () => {
       const { fm, body } = split(f.get("commands/fix-issue.md")!);
       expect(fm.description).toBe("Fix a GitHub issue.");
-      expect(fm.model).toBe("claude-sonnet-4-6");
+      expect(fm.model).toBe("anthropic/claude-sonnet-4"); // from harness.opencode
       expect(fm["allowed-tools"]).toBeUndefined(); // not an OpenCode command field
       expect(body).toContain("issue #$1");
     });

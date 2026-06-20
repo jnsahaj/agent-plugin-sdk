@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { PassThrough } from "node:stream";
 import {
+  callTool,
   createOpenCodePlugin,
   defineTool,
+  listTools,
   registerPiTools,
   runMcpStdio,
   text,
@@ -61,6 +63,19 @@ describe("runtime adapters — one handler, every harness", () => {
     expect(Object.keys(tool)).toEqual(["echo"]);
     const out = await (tool as any).echo.execute({ msg: "hey" });
     expect(out).toBe("ECHO: HEY");
+  });
+
+  it("in-process: listTools + callTool run a handler with no transport", async () => {
+    expect(listTools([echo as any])).toEqual([
+      {
+        name: "echo",
+        description: "Echo upper-cased.",
+        parameters: echo.parameters,
+      },
+    ]);
+    const out = await callTool([echo as any], "echo", { msg: "local" });
+    expect(out.content[0]).toEqual({ type: "text", text: "ECHO: LOCAL" });
+    await expect(callTool([echo as any], "nope")).rejects.toThrow(/Unknown tool/);
   });
 
   it("MCP: reports an error result when a tool throws", async () => {

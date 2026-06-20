@@ -2,6 +2,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import type { OutputFile, Plugin } from "../types.js";
 import { compact } from "../util/frontmatter.js";
+import { SDK_VERSION } from "../version.js";
 import type { Harness, InstallScope } from "./types.js";
 import {
   emitCommandFile,
@@ -23,8 +24,30 @@ import { piExtensionEntry } from "./tools.js";
  * `compatibility`, `metadata`, `allowed-tools`, and `disable-model-invocation`.
  */
 export const pi: Harness = {
+  specificationVersion: "v1",
   id: "pi",
   displayName: "Pi",
+
+  // Pi is the most divergent target: no subagents, no declarative hooks, no
+  // native MCP (all three are code-only in a TypeScript extension). The driver
+  // turns each gap into an `unsupported-feature` warning using the details below.
+  supports: {
+    instructions: true,
+    skills: true,
+    commands: true,
+    subagents: false,
+    hooks: false,
+    mcpServers: false,
+    tools: true,
+  },
+  unsupportedDetails: {
+    subagents:
+      "Pi has no subagent concept — port the behavior to a Pi skill or a TypeScript extension.",
+    hooks:
+      "Pi hooks are TypeScript event handlers (`pi.on(...)`) — implement them in an extension.",
+    mcpServers:
+      "Pi has no native MCP — install an MCP bridge extension that exposes the server via `pi.registerTool`.",
+  },
 
   contextFileName: "AGENTS.md",
 
@@ -48,11 +71,18 @@ export const pi: Harness = {
           version: plugin.version ?? "0.0.0",
           description: plugin.description,
           keywords: ["pi-package"],
+          type: "module",
           author: plugin.author
             ? formatAuthor(plugin.author)
             : undefined,
           homepage: plugin.homepage,
           license: plugin.license,
+          // The extension imports the shared runtime; declare it so the package
+          // resolves it once installed/published (locally it resolves from the
+          // surrounding project).
+          dependencies: hasTools
+            ? { "agent-plugin-sdk": `^${SDK_VERSION}` }
+            : undefined,
           // Pi auto-discovers a prompts/ dir as slash commands and skills/ as skills.
           pi: compact({
             skills: hasSkills ? ["./skills"] : undefined,
@@ -86,67 +116,18 @@ export const pi: Harness = {
       );
     }
 
-    // Pi has no subagent concept (explicit design choice). Emit a note naming the
-    // agents rather than a broken artifact; the nearest portable analog is a skill.
-    if ((plugin.subagents ?? []).length > 0) {
-      const names = plugin.subagents!.map((a) => a.name);
-      files.push({
-        path: "SUBAGENTS_NOTE.md",
-        content:
-          `# Subagents not emitted for Pi\n\n` +
-          `Pi has no subagent concept ("No sub-agents" — by design). These agents ` +
-          `were defined but have no native Pi artifact:\n\n` +
-          names.map((n) => `- \`${n}\``).join("\n") +
-          `\n\nPort agent-like behavior to a Pi **skill**, or build sub-loops with a ` +
-          `TypeScript extension. See the Pi README's "What Pi skips" section.\n`,
-      });
-    }
-
     // Custom tools: emit a Pi extension entry that registers them via the shared
     // runtime adapter. The handler logic lives in the user's tools module.
     if (hasTools) {
       files.push({
         path: "extension.ts",
-        content: piExtensionEntry(plugin.tools!.module),
+        content: piExtensionEntry(),
       });
     }
 
-    // Pi hooks are TypeScript (`pi.on(event, ...)`), not declarative config, so
-    // there's no static artifact to emit. Note the intended hooks for the author.
-    if ((plugin.hooks ?? []).length > 0) {
-      const lines = plugin.hooks!.map(
-        (h) => `- \`${h.event}\`${h.matcher ? ` (${h.matcher})` : ""} → \`${typeof h.command === "string" ? h.command : h.command.bash}\``,
-      );
-      files.push({
-        path: "HOOKS_NOTE.md",
-        content:
-          `# Hooks not emitted for Pi\n\n` +
-          `Pi hooks are TypeScript event handlers (\`pi.on(...)\` in an extension), ` +
-          `not declarative config. Implement these in your extension's \`index.ts\`:\n\n` +
-          lines.join("\n") +
-          `\n\nSee the Pi extensions docs for the event names and handler signatures.\n`,
-      });
-    }
-
-    // Pi has no native, config-file MCP mechanism — MCP tools are bridged in via
-    // a TypeScript extension (pi.registerTool). We cannot emit a static artifact
-    // Pi will load, so we leave a note naming the servers and the integration path
-    // rather than silently dropping them.
-    if (plugin.mcpServers && Object.keys(plugin.mcpServers).length > 0) {
-      const names = Object.keys(plugin.mcpServers);
-      files.push({
-        path: "MCP_NOTE.md",
-        content:
-          `# MCP servers not emitted for Pi\n\n` +
-          `Pi has no native MCP config. The following server(s) were defined in the ` +
-          `plugin but cannot be installed as a static artifact:\n\n` +
-          names.map((n) => `- \`${n}\``).join("\n") +
-          `\n\nTo use MCP tools in Pi, install an MCP bridge extension ` +
-          `(e.g. \`pi-mcp-extension\`) which connects to the server and exposes its ` +
-          `tools via \`pi.registerTool\`. See https://github.com/earendil-works/pi/issues/563.\n`,
-      });
-    }
-
+    // Subagents, hooks and MCP are unsupported on Pi — the driver strips them and
+    // records `unsupported-feature` warnings (see `supports`/`unsupportedDetails`
+    // above), so there is nothing to emit for them here.
     return files;
   },
 

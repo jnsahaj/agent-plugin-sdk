@@ -102,8 +102,41 @@ export interface Command {
    * harness supports it (Claude Code `allowed-tools`); ignored elsewhere.
    */
   allowedTools?: string[];
-  /** Model override for this command. Emitted where supported (Claude Code, OpenCode). */
+  /**
+   * Per-harness overrides (model). Like {@link Subagent}, the model lives in the
+   * harness-namespaced bag because only some harnesses have a per-command model
+   * and their ids diverge (Claude `"sonnet"` vs OpenCode `"provider/model"`).
+   * See {@link CommandHarnessOptions}.
+   */
+  harness?: CommandHarnessOptions;
+}
+
+/** Claude-specific command knobs. */
+export interface ClaudeCommandOptions {
+  /** Model alias, e.g. `"sonnet"`, `"opus"`. */
   model?: string;
+}
+/** OpenCode-specific command knobs. */
+export interface OpenCodeCommandOptions {
+  /** Model ref, e.g. `"anthropic/claude-sonnet-4"`. */
+  model?: string;
+}
+
+/**
+ * Per-harness command overrides — the harness-namespaced escape hatch (our
+ * analog of ai-sdk `providerOptions`). Only Claude Code and OpenCode have a
+ * per-command model field, so only those keys exist:
+ *
+ * ```ts
+ * harness: {
+ *   claude: { model: "sonnet" },
+ *   opencode: { model: "anthropic/claude-sonnet-4" },
+ * }
+ * ```
+ */
+export interface CommandHarnessOptions {
+  claude?: ClaudeCommandOptions;
+  opencode?: OpenCodeCommandOptions;
 }
 
 /**
@@ -124,6 +157,21 @@ export type HookEvent =
  * object form to give a separate PowerShell invocation (Copilot supports this).
  */
 export type HookCommand = string | { bash: string; powershell?: string };
+
+/**
+ * Per-harness hook overrides. The harness-namespaced escape hatch — our analog
+ * of ai-sdk `providerOptions`: harnesses sometimes wire the *same intent* to a
+ * different native event/matcher, so each target reads only its own key.
+ *
+ * Passing `matcher: undefined` here explicitly *clears* the matcher for that
+ * target (distinct from omitting the key, which inherits the portable matcher).
+ */
+export interface HookHarnessOptions {
+  /** Native event name to use for this harness instead of the portable one. */
+  event?: string;
+  /** Native matcher to use for this harness (or `undefined` to clear it). */
+  matcher?: string;
+}
 
 /**
  * A portable lifecycle hook: run a shell command when an agent event fires.
@@ -150,11 +198,10 @@ export interface Hook {
   comment?: string;
   /**
    * Per-harness overrides for event/matcher divergence. e.g. map the same hook
-   * to Claude's `PermissionRequest` + `ExitPlanMode` and Codex's `Stop`.
+   * to Claude's `PermissionRequest` + `ExitPlanMode` and Codex's `Stop`. The
+   * harness-namespaced escape hatch — each target reads only its own key.
    */
-  harness?: Partial<
-    Record<HarnessId, { event?: string; matcher?: string }>
-  >;
+  harness?: Partial<Record<HarnessId, HookHarnessOptions>>;
 }
 
 /** A local MCP server launched as a subprocess (stdio transport). */
@@ -181,16 +228,56 @@ export interface McpHttpServer {
  *
  * Compiles to each harness's native MCP config shape (Claude `.mcp.json`, Codex
  * `.mcp.json`, OpenCode `opencode.json` `mcp` key). **Pi has no native MCP** — the
- * SDK emits a note for Pi rather than a broken artifact.
+ * build emits an `unsupported-feature` warning for Pi rather than a broken artifact.
  */
 export type McpServer = McpStdioServer | McpHttpServer;
+
+/** OpenCode agent mode: switch to directly, be delegated to, or both. */
+export type SubagentMode = "primary" | "subagent" | "all";
+
+/** Claude-specific subagent knobs. */
+export interface ClaudeSubagentOptions {
+  /** Model alias, e.g. `"opus"`, `"sonnet"`, `"haiku"`. */
+  model?: string;
+}
+/** Codex-specific subagent knobs. */
+export interface CodexSubagentOptions {
+  /** Model id, e.g. `"gpt-5.4-mini"`. */
+  model?: string;
+}
+/** OpenCode-specific subagent knobs. */
+export interface OpenCodeSubagentOptions {
+  /** Model ref, e.g. `"anthropic/claude-sonnet-4"`. */
+  model?: string;
+  /** Agent mode. Defaults to `"subagent"`. */
+  mode?: SubagentMode;
+}
+
+/**
+ * Per-harness subagent overrides — the harness-namespaced escape hatch (our
+ * analog of ai-sdk `providerOptions`). Model ids and modes are inherently
+ * provider-scoped, so each target reads only its own typed key:
+ *
+ * ```ts
+ * harness: {
+ *   claude: { model: "opus" },
+ *   codex: { model: "gpt-5.4-mini" },
+ *   opencode: { model: "anthropic/claude-sonnet-4", mode: "primary" },
+ * }
+ * ```
+ */
+export interface SubagentHarnessOptions {
+  claude?: ClaudeSubagentOptions;
+  codex?: CodexSubagentOptions;
+  opencode?: OpenCodeSubagentOptions;
+}
 
 /**
  * A portable custom subagent — a specialized agent the harness can delegate to.
  *
  * Compiles to each harness's native agent file (Claude `.md`, Codex `.toml`,
  * OpenCode `.md`). **Pi has no subagent concept** (an explicit design choice), so
- * the SDK emits a note instead of a broken artifact.
+ * the build emits an `unsupported-feature` warning instead of a broken artifact.
  */
 export interface Subagent {
   /** Agent id. Becomes the filename and (where supported) the `@`-mention name. Kebab-case. */
@@ -202,16 +289,10 @@ export interface Subagent {
   /** Tools the agent may use, e.g. `["Read", "Grep"]`. Emitted where supported (Claude). */
   tools?: string[];
   /**
-   * Per-harness model override. Model ids differ across harnesses (Claude
-   * `opus`/`sonnet`, Codex `gpt-5.x`, OpenCode `provider/model-id`), so they're
-   * specified per harness. Omit to let the agent inherit the session model.
+   * Per-harness overrides (model, mode). Omit to let the agent inherit the
+   * session model. See {@link SubagentHarnessOptions}.
    */
-  model?: { claude?: string; codex?: string; opencode?: string };
-  /**
-   * OpenCode agent mode: `primary` (switch to directly), `subagent` (delegated
-   * to), or `all`. Defaults to `subagent`. Only affects the OpenCode target.
-   */
-  mode?: "primary" | "subagent" | "all";
+  harness?: SubagentHarnessOptions;
 }
 
 /** Author/publisher info recorded in generated plugin manifests. */
@@ -281,12 +362,13 @@ export interface Plugin {
   tools?: ToolsModule;
 }
 
-/** Reference to a user-authored tools module (default-exports `Tool[]`). */
+/** Reference to an author-written tools module (default-exports `Tool[]`). */
 export interface ToolsModule {
   /**
-   * Path the generated entry files import to load the tools, e.g. `./tools.js`.
-   * Resolved relative to each generated entry file, so ship the built module
-   * alongside the generated artifacts.
+   * Path to the TypeScript tools module, relative to the plugin definition file,
+   * e.g. `./tools.ts`. The build **copies this file into each harness output**
+   * (as `tools.ts`) and the generated glue imports it, so there is no manual copy
+   * step and the import always resolves.
    */
   module: string;
   /** Tool names, for listing and validation (optional). */

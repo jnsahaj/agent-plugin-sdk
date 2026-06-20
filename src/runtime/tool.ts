@@ -79,3 +79,40 @@ export function contentToText(result: ToolResult): string {
     .map((c) => (c.type === "text" ? c.text : JSON.stringify(c.json, null, 2)))
     .join("\n");
 }
+
+/** A tool's public surface, for listing/inspection (no handler). */
+export interface ToolInfo {
+  name: string;
+  description: string;
+  parameters: JsonSchema;
+}
+
+/** List a tool set's public surface — used by the `agent-plugin tools` runner. */
+export function listTools(tools: Tool[]): ToolInfo[] {
+  return tools.map((t) => ({
+    name: t.name,
+    description: t.description,
+    parameters: t.parameters,
+  }));
+}
+
+/**
+ * Invoke a tool by name, in-process. The local-test primitive: call a plugin's
+ * `defineTool` handlers directly — no harness, no MCP server, no publish — and
+ * assert on the {@link ToolResult}. Write vitest tests against it, or drive it
+ * from `agent-plugin tools <name>`.
+ */
+export async function callTool(
+  tools: Tool[],
+  name: string,
+  args: Record<string, unknown> = {},
+  ctx: ToolContext = {},
+): Promise<ToolResult> {
+  const tool = tools.find((t) => t.name === name);
+  if (!tool) {
+    throw new Error(
+      `Unknown tool: ${name}. Available: ${tools.map((t) => t.name).join(", ") || "(none)"}`,
+    );
+  }
+  return tool.execute(args, ctx);
+}

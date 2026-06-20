@@ -6,7 +6,7 @@ import {
   mapValues,
   renderFrontmatterDoc,
 } from "../util/frontmatter.js";
-import type { Harness, InstallScope } from "./types.js";
+import type { EmitContext, Harness, InstallScope } from "./types.js";
 import {
   emitCommandFile,
   emitContextFile,
@@ -32,12 +32,29 @@ const OPENCODE_SCHEMA = "https://opencode.ai/config.json";
  * best-effort and not part of the documented recognized set, so it is dropped.
  */
 export const opencode: Harness = {
+  specificationVersion: "v1",
   id: "opencode",
   displayName: "OpenCode",
 
+  // OpenCode supports everything except declarative hooks (its hooks are
+  // TypeScript plugin callbacks).
+  supports: {
+    instructions: true,
+    skills: true,
+    commands: true,
+    subagents: true,
+    hooks: false,
+    mcpServers: true,
+    tools: true,
+  },
+  unsupportedDetails: {
+    hooks:
+      "OpenCode hooks are TypeScript plugin callbacks (e.g. `tool.execute.before`) — implement them in a plugin.",
+  },
+
   contextFileName: "AGENTS.md",
 
-  emit(plugin: Plugin): OutputFile[] {
+  emit(plugin: Plugin, ctx: EmitContext): OutputFile[] {
     const files: OutputFile[] = [];
 
     if (plugin.instructions?.trim()) {
@@ -75,7 +92,7 @@ export const opencode: Harness = {
     for (const command of plugin.commands ?? []) {
       const frontmatter = compact({
         description: command.description,
-        model: command.model,
+        model: command.harness?.opencode?.model,
       });
       files.push(
         emitCommandFile(command.name, frontmatter, command.body, "commands"),
@@ -85,10 +102,22 @@ export const opencode: Harness = {
     // Subagents: agents/<name>.md (plural dir). Body = system prompt. Defaults to
     // mode: subagent. `tools` is deprecated in OpenCode, so it is not emitted here.
     for (const agent of plugin.subagents ?? []) {
+      // `tools` is deprecated on OpenCode agents and not emitted; warn rather than
+      // silently dropping a restriction the author set.
+      if (agent.tools?.length) {
+        ctx.warn({
+          type: "unsupported-option",
+          harness: "opencode",
+          feature: "subagents",
+          option: "tools",
+          items: [agent.name],
+          details: "The per-agent `tools` field is deprecated in OpenCode and not emitted.",
+        });
+      }
       const frontmatter = compact({
         description: agent.description,
-        mode: agent.mode ?? "subagent",
-        model: agent.model?.opencode,
+        mode: agent.harness?.opencode?.mode ?? "subagent",
+        model: agent.harness?.opencode?.model,
       });
       files.push({
         path: `agents/${agent.name}.md`,
@@ -101,26 +130,13 @@ export const opencode: Harness = {
     if (plugin.tools) {
       files.push({
         path: "plugin.ts",
-        content: openCodePluginEntry(plugin.tools.module),
+        content: openCodePluginEntry(),
       });
     }
 
-    // OpenCode hooks are TypeScript plugin callbacks (e.g. `tool.execute.before`),
-    // not declarative config — no static artifact to emit. Note them for the author.
-    if ((plugin.hooks ?? []).length > 0) {
-      const lines = plugin.hooks!.map(
-        (h) => `- \`${h.event}\`${h.matcher ? ` (${h.matcher})` : ""} → \`${typeof h.command === "string" ? h.command : h.command.bash}\``,
-      );
-      files.push({
-        path: "HOOKS_NOTE.md",
-        content:
-          `# Hooks not emitted for OpenCode\n\n` +
-          `OpenCode hooks are plugin callbacks in TypeScript (e.g. \`tool.execute.before\`, ` +
-          `\`session.idle\`), not declarative config. Implement these in your plugin:\n\n` +
-          lines.join("\n") +
-          `\n\nSee \`createTool\`/\`createHook\` in this SDK for a portable way to write that code.\n`,
-      });
-    }
+    // OpenCode hooks are unsupported (TypeScript plugin callbacks, not declarative
+    // config) — the driver strips them and records an `unsupported-feature`
+    // warning, so there is nothing to emit for them here.
 
     // MCP servers go in opencode.json under the `mcp` key. We emit a standalone
     // opencode.json fragment the user merges into their project/global config.

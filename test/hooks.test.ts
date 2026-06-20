@@ -48,11 +48,16 @@ describe("hooks emission across harnesses", () => {
     expect(f.get("hooks/README.md")).toContain("[features]");
   });
 
-  it("Pi & OpenCode: a HOOKS_NOTE.md, no hook config", () => {
+  it("Pi & OpenCode: no hook config, an unsupported-feature warning instead", () => {
     for (const id of ["pi", "opencode"]) {
+      const b = builds.find((x) => x.harness === id)!;
       const f = harness(builds, id);
-      expect(f.has("HOOKS_NOTE.md")).toBe(true);
       expect([...f.keys()].some((k) => k.includes("hooks.json"))).toBe(false);
+      expect(
+        b.warnings.some(
+          (w) => w.type === "unsupported-feature" && w.feature === "hooks",
+        ),
+      ).toBe(true);
     }
   });
 });

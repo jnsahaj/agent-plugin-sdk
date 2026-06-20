@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import type { HarnessId, McpServer, OutputFile, Plugin } from "./types.js";
 import { allHarnessIds, getHarness } from "./harnesses/index.js";
 import type { Harness, InstallScope } from "./harnesses/types.js";
+import { emitFor } from "./emit.js";
 import { validatePlugin } from "./validate.js";
 import { mapValues } from "./util/frontmatter.js";
 import { contextBlock } from "./harnesses/shared.js";
@@ -45,7 +46,9 @@ export function installSkills(
 
   for (const id of targets) {
     const harness = getHarness(id);
-    const emitted = harness.emit(plugin);
+    // Route through the same driver as `build` so installed files are byte-for-byte
+    // identical and unsupported features are projected out consistently.
+    const emitted = emitFor(harness, plugin).files;
 
     for (const skill of plugin.skills ?? []) {
       results.push(

@@ -42,6 +42,42 @@ plugin manifest lives, and where skills get installed.
 
 You get one source of truth and four correct outputs.
 
+## Common denominator + bespoke
+
+Harnesses share a common feature set, but each also diverges — Pi has no subagents, no
+declarative hooks, no native MCP; OpenCode's hooks are code, not config. The SDK borrows
+[ai-sdk](https://ai-sdk.dev)'s three primitives for exactly this problem:
+
+- **A capability map.** Every harness declares which portable features it `supports`. It's
+  the single source of truth — `supportMatrix()` reads straight off it:
+
+  | feature | Claude | Codex | Pi | OpenCode |
+  |---|:-:|:-:|:-:|:-:|
+  | instructions / skills / commands / tools | ✅ | ✅ | ✅ | ✅ |
+  | subagents | ✅ | ✅ | — | ✅ |
+  | hooks | ✅ | ✅ | — | — |
+  | mcpServers | ✅ | ✅ | — | ✅ |
+
+- **Structured warnings, never silent drops or throws.** When a target can't represent a
+  feature, `build` returns a `BuildWarning` (the analog of ai-sdk's `result.warnings`) and
+  keeps going — nothing is written into the artifact tree, the way it should be:
+
+  ```
+  pi   7 files (3 warnings)
+    ∅ subagents (pr-reviewer): Pi has no subagent concept — port it to a skill or extension.
+    ∅ hooks (pre-tool-use:ExitPlanMode): Pi hooks are TypeScript (`pi.on(...)`) — …
+    ∅ mcpServers (github): Pi has no native MCP — use an MCP bridge extension.
+  ```
+
+- **One namespaced escape hatch.** Per-harness knobs ride a `harness` bag keyed by harness
+  id — our analog of ai-sdk `providerOptions`. Each target reads only its own typed key
+  (see subagents below). A *structurally invalid* plugin still throws; a *capability gap*
+  only warns.
+
+Internally the driver (`emitFor`) does the gating centrally: it projects each plugin down
+to a harness's supported features and produces the warnings, so each harness emitter is a
+pure portable→native translator — the same split as ai-sdk's `ai` package vs a provider.
+
 ## Install
 
 ```bash
@@ -112,6 +148,10 @@ One `defineCommand(...)` compiles to each harness's native command/prompt file.
 \* Codex custom prompts are **global-only** and can't ship inside a plugin — the SDK
 installs them to `~/.codex/prompts/` and tells you so.
 
+**Per-command model** (Claude / OpenCode only) rides the `harness` bag, same as
+subagents — model ids diverge across harnesses, so each target reads its own key:
+`harness: { claude: { model: "sonnet" }, opencode: { model: "anthropic/claude-sonnet-4" } }`.
+
 **Portable arguments:** write `$ARGUMENTS` (all args, identical everywhere) and `$1`,
 `$2`, … (1-based positional). Claude Code is natively 0-based, so the SDK rewrites
 `$1`→`$ARGUMENTS[0]` for Claude automatically — your `$1` means "first argument" on
@@ -128,7 +168,7 @@ big nuance that **Pi has no native MCP**.
 
 | | Claude Code | Codex | Pi | OpenCode |
 |---|---|---|---|---|
-| Artifact | `.mcp.json` | `.mcp.json` + manifest ref | *note only* | `opencode.json` (`mcp`) |
+| Artifact | `.mcp.json` | `.mcp.json` + manifest ref | *warning* | `opencode.json` (`mcp`) |
 | Wrapper key | `mcpServers` | direct map | — | `mcp` |
 | `type` discriminator | `stdio`/`http` | none (inferred) | — | `local`/`remote` |
 | Remote headers key | `headers` | `http_headers` | — | `headers` |
@@ -149,7 +189,8 @@ mcpServers: {
 `build` emits the native config for each. `install` merges MCP into a standalone config
 where one genuinely works (Claude `.mcp.json`, OpenCode `opencode.json`) — preserving
 your other keys, idempotent, and refusing to clobber a config it can't parse. Codex MCP
-ships via the bundled plugin; Pi gets a note pointing at an MCP bridge extension.
+ships via the bundled plugin; Pi (no native MCP) emits an `unsupported-feature` warning
+pointing at an MCP bridge extension.
 
 **Verified live:** OpenCode's running server parses the generated `opencode.json` `mcp`
 config exactly as emitted.
@@ -180,17 +221,31 @@ formats diverge a lot:
 
 | | Claude Code | Codex | Pi | OpenCode |
 |---|---|---|---|---|
-| Artifact | `agents/<n>.md` | `agents/<n>.toml` | *note only* | `agents/<n>.md` |
+| Artifact | `agents/<n>.md` | `agents/<n>.toml` | *warning* | `agents/<n>.md` |
 | Format | md + frontmatter | **TOML** | — | md + frontmatter |
 | System prompt | md body | `developer_instructions` | — | md body |
 | `tools` | ✅ (comma list) | — | — | deprecated (omitted) |
 | `mode` | — | — | — | `primary`/`subagent`/`all` |
 | Install (project) | `.claude/agents/` | `.codex/agents/` | — | `.opencode/agents/` |
 
-Model ids differ across harnesses, so `model` is specified per harness:
-`model: { claude: "opus", codex: "gpt-5.4-mini", opencode: "anthropic/claude-sonnet-4" }`.
-**Pi has no subagent concept** (an explicit design choice) — it gets a note pointing at
-skills/extensions instead of a broken file.
+Model ids (and OpenCode's `mode`) are inherently provider-scoped, so they ride the
+`harness` bag — each target reads only its own typed key (`ClaudeSubagentOptions`, …):
+
+```ts
+defineSubagent({
+  name: "pr-reviewer",
+  description: "Reviews a diff before a PR.",
+  prompt: "You are a meticulous reviewer…",
+  harness: {
+    claude: { model: "opus" },
+    codex: { model: "gpt-5.4-mini" },
+    opencode: { model: "anthropic/claude-sonnet-4", mode: "primary" },
+  },
+});
+```
+
+**Pi has no subagent concept** (an explicit design choice) — it emits an
+`unsupported-feature` warning pointing at skills/extensions instead of a broken file.
 
 **Verified live:** the generated Codex `.toml` parses cleanly, and OpenCode's server
 discovers the generated agent with `mode: subagent`.
@@ -201,14 +256,14 @@ A portable `defineHook(...)` compiles to each harness's native declarative hook 
 
 | | Claude Code | Codex | Pi | OpenCode |
 |---|---|---|---|---|
-| Artifact | `hooks/hooks.json` (bundled) | `hooks/hooks.json` + flag README | *note (code-only)* | *note (code-only)* |
+| Artifact | `hooks/hooks.json` (bundled) | `hooks/hooks.json` + flag README | *warning* | *warning* |
 | Events | `PreToolUse`, `Stop`, … | `Stop`, … | `pi.on(...)` | plugin callbacks |
 
 Portable events (`pre-tool-use`, `stop`, …) map to each harness's spelling. Where the
 same intent wires to *different* native events (Claude `PermissionRequest`/`ExitPlanMode`
-vs Codex `Stop`), a per-harness `harness` override absorbs it. `install` merges hooks
+vs Codex `Stop`), the per-harness `harness` override absorbs it. `install` merges hooks
 idempotently into `settings.json`/`hooks.json`. Pi/OpenCode hooks are TypeScript, so they
-get a note (and the tool runtime below for shared logic).
+emit an `unsupported-feature` warning (and use the tool runtime below for shared logic).
 
 ### Custom tools — one handler, every harness ✅
 
@@ -229,17 +284,36 @@ export default [
 ```
 
 ```ts
-definePlugin({ id: "my-tools", description: "…", tools: { module: "./tools.js" } });
+definePlugin({ id: "my-tools", description: "…", tools: { module: "./tools.ts" } });
 ```
 
-The SDK generates the thin native glue per harness:
-- **Claude / Codex** → an MCP stdio server (`mcp/server.mjs`) wired into `.mcp.json`.
-- **Pi** → an extension that registers via `pi.registerTool`.
-- **OpenCode** → a plugin via the tool map.
+The SDK generates the thin native glue per harness (all TypeScript) **and copies your
+`tools.ts` into each output**, so the glue's `./tools` import resolves with no manual step:
+- **Claude / Codex** → an MCP stdio server (`mcp/server.ts`) wired into `.mcp.json`, run via `tsx`.
+- **Pi** → `extension.ts` that registers via `pi.registerTool` (the package declares the SDK dep).
+- **OpenCode** → `plugin.ts` via the tool map.
 
 Your logic lives in one module; the SDK emits the per-runtime registration. The MCP path
 is verified live — a generated server answers a real `initialize`/`tools/list`/`tools/call`
 JSON-RPC handshake.
+
+### Test it locally — no publish ✅
+
+Two ways to try a plugin before publishing anything:
+
+- **`agent-plugin install`** drops skills, commands, agents, hooks, MCP, and instructions
+  straight into your project's local harness dirs (`.claude/`, `.opencode/`, `.pi/`,
+  `.codex/`) — open the harness and they're there.
+- **`agent-plugin tools`** runs your `defineTool` handlers in-process — no harness, no MCP
+  server, no publish:
+
+  ```bash
+  agent-plugin tools                                   # list the plugin's tools
+  agent-plugin tools --call echo --args '{"msg":"hi"}' # invoke one, print the result
+  ```
+
+  The same path is a programmatic API for unit tests — `loadPluginTools(plugin, path)` +
+  `callTool(tools, name, args)` / `listTools(tools)`.
 
 ### Marketplace ✅
 
@@ -268,12 +342,14 @@ app.
 import { definePlugin, defineSkill, build, installSkills } from "agent-plugin-sdk";
 
 const builds = build(myPlugin, { targets: ["claude", "codex"] });
-// → [{ harness, files: [{ path, content, executable? }] }]
+// → [{ harness, files: [{ path, content, executable? }], warnings: BuildWarning[] }]
 
 installSkills(myPlugin, { scope: "global" });
 ```
 
-Invalid definitions throw `PluginValidationError` listing **every** problem at once.
+Invalid definitions throw `PluginValidationError` listing **every** problem at once;
+capability gaps (a feature a target can't represent) come back as `build`'s `warnings`,
+never a throw and never a file. Inspect support up front with `supportMatrix()`.
 
 ## License
 

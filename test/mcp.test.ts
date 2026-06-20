@@ -77,11 +77,15 @@ describe("MCP emission across harnesses", () => {
     });
   });
 
-  it("Pi: emits a note, NOT a config (no native MCP)", () => {
+  it("Pi: no config (no native MCP), an unsupported-feature warning instead", () => {
+    const piBuild = builds.find((x) => x.harness === "pi")!;
     const f = harness(builds, "pi");
-    expect(f.has("MCP_NOTE.md")).toBe(true);
-    expect(f.get("MCP_NOTE.md")).toContain("local-db");
     // never emits a config Pi would misread
     expect([...f.keys()].some((k) => k.endsWith(".json") && k !== "package.json")).toBe(false);
+    const w = piBuild.warnings.find(
+      (x) => x.type === "unsupported-feature" && x.feature === "mcpServers",
+    );
+    expect(w).toBeTruthy();
+    expect(w?.type === "unsupported-feature" && w.items).toContain("local-db");
   });
 });

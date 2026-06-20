@@ -1,11 +1,14 @@
 #!/usr/bin/env node
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { HarnessId, Plugin } from "./types.js";
 import { allHarnessIds } from "./harnesses/index.js";
 import { build } from "./build.js";
 import { installSkills } from "./install.js";
+import { loadPluginTools } from "./load-tools.js";
+import { listTools, callTool, contentToText } from "./runtime/tool.js";
+import { formatWarning } from "./warnings.js";
 import { writeTree } from "./util/fs.js";
 import { PluginValidationError } from "./validate.js";
 
@@ -15,6 +18,7 @@ Usage:
   agent-plugin build   [plugin] [options]   Compile to native artifacts under an output dir
   agent-plugin install [plugin] [options]   Install skills into local harness dirs
   agent-plugin check   [plugin]             Validate a plugin definition
+  agent-plugin tools   [plugin] [options]   List the plugin's tools, or invoke one locally
 
 Arguments:
   plugin   Path to a plugin definition module (default: ./plugin.ts, ./plugin.js,
@@ -25,13 +29,16 @@ Options:
   --out, -o <dir>      Output dir for build (default: ./.aps-out)
   --global, -g         install: write to ~ global harness dirs instead of project
   --dry-run            install: print what would be written without writing
+  --call <name>        tools: invoke this tool instead of listing
+  --args <json>        tools: JSON arguments for --call (default: {})
   --help, -h           Show this help
 
 Examples:
   agent-plugin build
   agent-plugin build ./my-plugin.ts -t claude,codex -o dist
   agent-plugin install -t opencode
-  agent-plugin install --global
+  agent-plugin tools
+  agent-plugin tools --call run_tests --args '{"pattern":"sum"}'
 `;
 
 interface Args {
@@ -41,6 +48,8 @@ interface Args {
   out?: string;
   global?: boolean;
   dryRun?: boolean;
+  call?: string;
+  toolArgs?: string;
   help?: boolean;
 }
 
@@ -69,10 +78,18 @@ function parseArgs(argv: string[]): Args {
       case "-o":
         args.out = argv[++i];
         break;
+      case "--call":
+        args.call = argv[++i];
+        break;
+      case "--args":
+        args.toolArgs = argv[++i];
+        break;
       default:
         if (a.startsWith("--target=")) args.targets = parseTargets(a.slice(9));
         else if (a.startsWith("-o=") || a.startsWith("--out="))
           args.out = a.split("=")[1];
+        else if (a.startsWith("--call=")) args.call = a.slice(7);
+        else if (a.startsWith("--args=")) args.toolArgs = a.slice(7);
         else positionals.push(a);
     }
   }
@@ -116,6 +133,20 @@ function resolvePluginPath(explicit?: string): string {
   );
 }
 
+/**
+ * Enable importing TypeScript (`.ts`) plugin/tools modules directly by
+ * registering the bundled `tsx` ESM loader. This lets `agent-plugin <cmd> foo.ts`
+ * work as-is — no `tsx` wrapper around the CLI needed.
+ */
+async function enableTypeScript(): Promise<void> {
+  try {
+    const tsx: { register?: () => void } = await import("tsx/esm/api");
+    tsx.register?.();
+  } catch {
+    // tsx unavailable — .ts imports will fail below with a clear hint.
+  }
+}
+
 async function loadPlugin(path: string): Promise<Plugin> {
   let mod: { default?: Plugin };
   try {
@@ -124,8 +155,8 @@ async function loadPlugin(path: string): Promise<Plugin> {
     if (path.endsWith(".ts")) {
       fail(
         `Failed to import ${path}.\n` +
-          `TypeScript plugin files must be run with a TS loader — try:\n` +
-          `  npx tsx node_modules/.bin/agent-plugin ...   or   tsx your CLI wrapper\n` +
+          `Could not load the TypeScript loader (tsx). Reinstall dependencies, or run with:\n` +
+          `  npx tsx node_modules/.bin/agent-plugin ...\n` +
           `Original error: ${(err as Error).message}`,
       );
     }
@@ -153,6 +184,7 @@ async function main(): Promise<void> {
     process.exit(args.command ? 0 : args.help ? 0 : 1);
   }
 
+  await enableTypeScript();
   const pluginPath = resolvePluginPath(args.plugin);
   let plugin: Plugin;
   try {
@@ -164,13 +196,16 @@ async function main(): Promise<void> {
   try {
     switch (args.command) {
       case "build":
-        runBuild(plugin!, args);
+        runBuild(plugin!, args, pluginPath);
         break;
       case "install":
         runInstall(plugin!, args);
         break;
       case "check":
         runCheck(plugin!);
+        break;
+      case "tools":
+        await runTools(plugin!, args, pluginPath);
         break;
       default:
         fail(`Unknown command "${args.command}". Run --help.`);
@@ -183,15 +218,40 @@ async function main(): Promise<void> {
   }
 }
 
-function runBuild(plugin: Plugin, args: Args): void {
+function runBuild(plugin: Plugin, args: Args, pluginPath: string): void {
   const outDir = args.out ?? ".aps-out";
   const builds = build(plugin, { targets: args.targets });
+  // The author's tools module is copied into every output so the generated glue's
+  // `./tools` import resolves with no manual step.
+  const toolsContent = readToolsModule(plugin, pluginPath);
   console.log(`\n  ${bold(plugin.id)} → ${outDir}/\n`);
   for (const b of builds) {
     const root = join(process.cwd(), outDir, b.harness);
-    writeTree(root, b.files);
-    console.log(`  ${tick()} ${pad(b.harness)} ${b.files.length} files`);
+    const written = writeTree(root, b.files);
+    let count = written.length;
+    if (toolsContent !== null) {
+      writeFileSync(join(root, "tools.ts"), toolsContent);
+      count++;
+    }
+    const w = b.warnings.length
+      ? dim(` (${b.warnings.length} warning${b.warnings.length > 1 ? "s" : ""})`)
+      : "";
+    console.log(`  ${tick()} ${pad(b.harness)} ${count} files${w}`);
   }
+
+  // Surface capability gaps the way ai-sdk surfaces result.warnings — grouped,
+  // explicit, never written into the artifact tree.
+  const withWarnings = builds.filter((b) => b.warnings.length > 0);
+  if (withWarnings.length > 0) {
+    console.log(`\n  ${bold("Warnings")}`);
+    for (const b of withWarnings) {
+      console.log(`\n  ${b.harness}`);
+      for (const w of b.warnings) {
+        console.log(`    ${warn()} ${formatWarning(w)}`);
+      }
+    }
+  }
+
   console.log(`\n  Built ${builds.length} harness target(s).\n`);
 }
 
@@ -222,6 +282,59 @@ function runInstall(plugin: Plugin, args: Args): void {
     if (r.note) console.log(`           ${dim("↳ " + r.note)}`);
   }
   console.log("");
+}
+
+/** Read the author's tools module file, or null if the plugin has no tools. */
+function readToolsModule(plugin: Plugin, pluginPath: string): string | null {
+  if (!plugin.tools) return null;
+  const spec = plugin.tools.module;
+  const src = isAbsolute(spec) ? spec : resolve(dirname(pluginPath), spec);
+  if (!existsSync(src)) {
+    fail(`tools module not found: ${src} (from \`tools.module\` = "${spec}")`);
+  }
+  return readFileSync(src, "utf8");
+}
+
+async function runTools(
+  plugin: Plugin,
+  args: Args,
+  pluginPath: string,
+): Promise<void> {
+  const tools = await loadPluginTools(plugin, pluginPath);
+  if (tools.length === 0) {
+    console.log("\n  (this plugin defines no tools)\n");
+    return;
+  }
+
+  // Invoke one tool locally — no harness, no MCP server, no publish.
+  if (args.call) {
+    let parsed: Record<string, unknown> = {};
+    if (args.toolArgs) {
+      try {
+        parsed = JSON.parse(args.toolArgs);
+      } catch (err) {
+        fail(`--args is not valid JSON: ${(err as Error).message}`);
+      }
+    }
+    const result = await callTool(tools, args.call, parsed);
+    const mark = result.isError ? warn() : tick();
+    console.log(`\n  ${mark} ${bold(args.call)}\n`);
+    console.log(contentToText(result));
+    console.log("");
+    if (result.isError) process.exitCode = 1;
+    return;
+  }
+
+  // Otherwise, list the tools.
+  console.log(`\n  ${bold(plugin.id)} — ${tools.length} tool(s)\n`);
+  for (const t of listTools(tools)) {
+    const params = Object.keys(
+      (t.parameters.properties as Record<string, unknown>) ?? {},
+    );
+    console.log(`  ${tick()} ${bold(t.name)}(${params.join(", ")})`);
+    console.log(`      ${dim(t.description)}`);
+  }
+  console.log(`\n  Invoke one:  ${dim("agent-plugin tools --call <name> --args '{…}'")}\n`);
 }
 
 function runCheck(plugin: Plugin): void {
