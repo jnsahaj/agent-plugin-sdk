@@ -83,6 +83,22 @@ export const pi: Harness = {
       );
     }
 
+    // Pi has no subagent concept (explicit design choice). Emit a note naming the
+    // agents rather than a broken artifact; the nearest portable analog is a skill.
+    if ((plugin.subagents ?? []).length > 0) {
+      const names = plugin.subagents!.map((a) => a.name);
+      files.push({
+        path: "SUBAGENTS_NOTE.md",
+        content:
+          `# Subagents not emitted for Pi\n\n` +
+          `Pi has no subagent concept ("No sub-agents" — by design). These agents ` +
+          `were defined but have no native Pi artifact:\n\n` +
+          names.map((n) => `- \`${n}\``).join("\n") +
+          `\n\nPort agent-like behavior to a Pi **skill**, or build sub-loops with a ` +
+          `TypeScript extension. See the Pi README's "What Pi skips" section.\n`,
+      });
+    }
+
     // Pi has no native, config-file MCP mechanism — MCP tools are bridged in via
     // a TypeScript extension (pi.registerTool). We cannot emit a static artifact
     // Pi will load, so we leave a note naming the servers and the integration path
@@ -130,6 +146,10 @@ export const pi: Harness = {
       ? join(homedir(), ".pi", "agent", "AGENTS.md")
       : join("AGENTS.md");
   },
+
+  subagentInstallPath: () => null,
+  subagentNote:
+    "Pi has no subagent concept. Port the behavior to a Pi skill or a TS extension.",
 };
 
 function formatAuthor(a: NonNullable<Plugin["author"]>): string {

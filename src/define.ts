@@ -1,4 +1,4 @@
-import type { Command, Plugin, Skill } from "./types.js";
+import type { Command, Plugin, Skill, Subagent } from "./types.js";
 
 /**
  * Define a portable Agent Skill.
@@ -33,6 +33,22 @@ export function defineSkill(skill: Skill): Skill {
  */
 export function defineCommand(command: Command): Command {
   return command;
+}
+
+/**
+ * Define a portable custom subagent.
+ *
+ * ```ts
+ * const reviewer = defineSubagent({
+ *   name: "code-reviewer",
+ *   description: "Reviews code for bugs and security issues. Use after writing code.",
+ *   tools: ["Read", "Grep"],
+ *   prompt: "You are a meticulous code reviewer. Flag bugs, security issues, and missing tests.",
+ * });
+ * ```
+ */
+export function defineSubagent(subagent: Subagent): Subagent {
+  return subagent;
 }
 
 /**

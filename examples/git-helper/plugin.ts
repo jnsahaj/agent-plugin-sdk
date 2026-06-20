@@ -1,4 +1,9 @@
-import { definePlugin, defineSkill, defineCommand } from "agent-plugin-sdk";
+import {
+  definePlugin,
+  defineSkill,
+  defineCommand,
+  defineSubagent,
+} from "agent-plugin-sdk";
 
 const diffReview = defineSkill({
   name: "diff-review",
@@ -39,6 +44,19 @@ If a scope was given, use it: $1.
 Full arguments: $ARGUMENTS`,
 });
 
+const prReviewer = defineSubagent({
+  name: "pr-reviewer",
+  description:
+    "Reviews a diff for correctness, security, and missing tests. Use before opening a PR.",
+  tools: ["Read", "Grep", "Bash(git diff *)"],
+  prompt: `You are a meticulous PR reviewer.
+Review the diff and report, grouped by severity:
+- Correctness bugs and logic errors
+- Security issues and leaked secrets
+- Missing or weak test coverage
+Be specific and cite file:line. Do not make edits.`,
+});
+
 export default definePlugin({
   id: "git-helper",
   version: "1.0.0",
@@ -51,6 +69,7 @@ export default definePlugin({
 - Run the test suite before opening a PR.`,
   skills: [diffReview],
   commands: [commit],
+  subagents: [prReviewer],
   mcpServers: {
     github: {
       command: "npx",

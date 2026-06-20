@@ -134,6 +134,35 @@ export interface McpHttpServer {
  */
 export type McpServer = McpStdioServer | McpHttpServer;
 
+/**
+ * A portable custom subagent — a specialized agent the harness can delegate to.
+ *
+ * Compiles to each harness's native agent file (Claude `.md`, Codex `.toml`,
+ * OpenCode `.md`). **Pi has no subagent concept** (an explicit design choice), so
+ * the SDK emits a note instead of a broken artifact.
+ */
+export interface Subagent {
+  /** Agent id. Becomes the filename and (where supported) the `@`-mention name. Kebab-case. */
+  name: string;
+  /** What the agent does and when to delegate to it — drives auto-delegation. */
+  description: string;
+  /** The agent's system prompt (Claude/OpenCode body; Codex `developer_instructions`). */
+  prompt: string;
+  /** Tools the agent may use, e.g. `["Read", "Grep"]`. Emitted where supported (Claude). */
+  tools?: string[];
+  /**
+   * Per-harness model override. Model ids differ across harnesses (Claude
+   * `opus`/`sonnet`, Codex `gpt-5.x`, OpenCode `provider/model-id`), so they're
+   * specified per harness. Omit to let the agent inherit the session model.
+   */
+  model?: { claude?: string; codex?: string; opencode?: string };
+  /**
+   * OpenCode agent mode: `primary` (switch to directly), `subagent` (delegated
+   * to), or `all`. Defaults to `subagent`. Only affects the OpenCode target.
+   */
+  mode?: "primary" | "subagent" | "all";
+}
+
 /** Author/publisher info recorded in generated plugin manifests. */
 export interface PluginAuthor {
   name: string;
@@ -170,6 +199,8 @@ export interface Plugin {
   commands?: Command[];
   /** MCP servers bundled by this plugin, keyed by server name. */
   mcpServers?: Record<string, McpServer>;
+  /** Custom subagents shipped by this plugin. */
+  subagents?: Subagent[];
 }
 
 /** Identifiers for the supported target harnesses. */

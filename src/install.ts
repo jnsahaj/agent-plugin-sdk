@@ -15,10 +15,10 @@ export interface InstallOptions {
   dryRun?: boolean;
 }
 
-/** One installed feature (a skill dir, a command file, MCP servers, or context). */
+/** One installed feature (skill dir, command file, MCP, context, or subagent). */
 export interface InstalledItem {
   harness: HarnessId;
-  kind: "skill" | "command" | "mcp" | "context";
+  kind: "skill" | "command" | "mcp" | "context" | "subagent";
   name: string;
   /** Absolute paths written (or that would be written, in dry-run). */
   files: string[];
@@ -62,6 +62,12 @@ export function installSkills(
         options.dryRun,
       );
       if (item) results.push(item);
+    }
+
+    for (const agent of plugin.subagents ?? []) {
+      results.push(
+        installSubagent(harness, emitted, agent.name, scope, options.dryRun),
+      );
     }
 
     if (plugin.mcpServers && Object.keys(plugin.mcpServers).length > 0) {
@@ -116,6 +122,32 @@ function mergeMarkdownBlock(
 
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, content);
+}
+
+function installSubagent(
+  harness: Harness,
+  emitted: OutputFile[],
+  name: string,
+  scope: InstallScope,
+  dryRun: boolean | undefined,
+): InstalledItem {
+  const target = harness.subagentInstallPath(scope, name);
+  if (!target) {
+    return {
+      harness: harness.id,
+      kind: "subagent",
+      name,
+      files: [],
+      note: harness.subagentNote ?? "subagents not supported by this harness",
+    };
+  }
+  // Find the emitted agent file by basename (extension differs: .md vs .toml).
+  const file = emitted.find((f) => /(^|\/)agents\/[^/]+$/.test(f.path) && f.path.includes(`/${name}.`));
+  if (!file) {
+    return { harness: harness.id, kind: "subagent", name, files: [] };
+  }
+  if (!dryRun) writeOutputFile(target, { ...file, path: target });
+  return { harness: harness.id, kind: "subagent", name, files: [target] };
 }
 
 function installMcp(

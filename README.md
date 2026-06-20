@@ -173,11 +173,34 @@ idempotent (re-install replaces the block, no duplication), preserves the rest o
 file, and lets multiple plugins coexist. Codex, Pi, and OpenCode share one project
 `AGENTS.md`, so a single block serves all three.
 
-### Roadmap
+### Subagents ✅
 
-Possible future features: subagents (declarative agent files for Claude/Codex/OpenCode;
-Pi would need an extension bridge) and hooks (these are code-based and harness-specific
-in Pi/OpenCode, so they don't form a clean portable common denominator).
+One `defineSubagent(...)` compiles to each harness's native agent definition — and the
+formats diverge a lot:
+
+| | Claude Code | Codex | Pi | OpenCode |
+|---|---|---|---|---|
+| Artifact | `agents/<n>.md` | `agents/<n>.toml` | *note only* | `agents/<n>.md` |
+| Format | md + frontmatter | **TOML** | — | md + frontmatter |
+| System prompt | md body | `developer_instructions` | — | md body |
+| `tools` | ✅ (comma list) | — | — | deprecated (omitted) |
+| `mode` | — | — | — | `primary`/`subagent`/`all` |
+| Install (project) | `.claude/agents/` | `.codex/agents/` | — | `.opencode/agents/` |
+
+Model ids differ across harnesses, so `model` is specified per harness:
+`model: { claude: "opus", codex: "gpt-5.4-mini", opencode: "anthropic/claude-sonnet-4" }`.
+**Pi has no subagent concept** (an explicit design choice) — it gets a note pointing at
+skills/extensions instead of a broken file.
+
+**Verified live:** the generated Codex `.toml` parses cleanly, and OpenCode's server
+discovers the generated agent with `mode: subagent`.
+
+### Not a portable feature: hooks
+
+Claude and Codex express hooks declaratively, but **Pi and OpenCode hooks are
+TypeScript functions** (`pi.on(...)`, plugin hook callbacks). There's no shared
+declarative format to compile to, so hooks aren't part of the portable core — write them
+natively per harness.
 
 ## API
 

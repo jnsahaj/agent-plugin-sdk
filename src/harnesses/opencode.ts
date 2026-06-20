@@ -1,7 +1,11 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { OutputFile, Plugin } from "../types.js";
-import { compact } from "../util/frontmatter.js";
+import {
+  compact,
+  mapValues,
+  renderFrontmatterDoc,
+} from "../util/frontmatter.js";
 import type { Harness, InstallScope } from "./types.js";
 import {
   emitCommandFile,
@@ -10,7 +14,6 @@ import {
   json,
 } from "./shared.js";
 import { toOpenCodeEntry } from "./mcp.js";
-import { mapValues } from "../util/frontmatter.js";
 
 /** OpenCode config schema URL, recommended in every opencode.json. */
 const OPENCODE_SCHEMA = "https://opencode.ai/config.json";
@@ -78,6 +81,20 @@ export const opencode: Harness = {
       );
     }
 
+    // Subagents: agents/<name>.md (plural dir). Body = system prompt. Defaults to
+    // mode: subagent. `tools` is deprecated in OpenCode, so it is not emitted here.
+    for (const agent of plugin.subagents ?? []) {
+      const frontmatter = compact({
+        description: agent.description,
+        mode: agent.mode ?? "subagent",
+        model: agent.model?.opencode,
+      });
+      files.push({
+        path: `agents/${agent.name}.md`,
+        content: renderFrontmatterDoc(frontmatter, agent.prompt),
+      });
+    }
+
     // MCP servers go in opencode.json under the `mcp` key. We emit a standalone
     // opencode.json fragment the user merges into their project/global config.
     if (plugin.mcpServers && Object.keys(plugin.mcpServers).length > 0) {
@@ -126,5 +143,13 @@ export const opencode: Harness = {
     return scope === "global"
       ? join(homedir(), ".config", "opencode", "AGENTS.md")
       : join("AGENTS.md");
+  },
+
+  subagentInstallPath(scope: InstallScope, name: string): string {
+    const root =
+      scope === "global"
+        ? join(homedir(), ".config", "opencode", "agents")
+        : join(".opencode", "agents");
+    return join(root, `${name}.md`);
   },
 };

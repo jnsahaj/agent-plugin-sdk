@@ -36,6 +36,39 @@ export function json(data: unknown): string {
   return JSON.stringify(data, null, 2) + "\n";
 }
 
+/** Escape a TOML single-line basic string value (without surrounding quotes). */
+function tomlBasic(s: string): string {
+  return s
+    .replace(/\\/g, "\\\\")
+    .replace(/"/g, '\\"')
+    .replace(/\n/g, "\\n")
+    .replace(/\t/g, "\\t");
+}
+
+/**
+ * Serialize a Codex subagent TOML file. Codex agents are TOML (not markdown):
+ * required `name`, `description`, `developer_instructions` (multiline), with
+ * optional `model`. The system prompt goes in `developer_instructions`.
+ */
+export function codexAgentToml(fields: {
+  name: string;
+  description: string;
+  model?: string;
+  developerInstructions: string;
+}): string {
+  const lines = [
+    `name = "${tomlBasic(fields.name)}"`,
+    `description = "${tomlBasic(fields.description)}"`,
+  ];
+  if (fields.model) lines.push(`model = "${tomlBasic(fields.model)}"`);
+  // Multiline basic string. Escape backslashes and any """ that would terminate it.
+  const body = fields.developerInstructions
+    .replace(/\\/g, "\\\\")
+    .replace(/"""/g, '\\"\\"\\"');
+  lines.push(`developer_instructions = """\n${body.trimEnd()}\n"""`);
+  return lines.join("\n") + "\n";
+}
+
 /**
  * Emit a command markdown file (`<dirPrefix>/<name>.md`) with the harness's
  * frontmatter and a body. The body is taken as-is; callers transform argument

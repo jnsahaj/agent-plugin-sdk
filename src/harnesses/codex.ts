@@ -4,6 +4,7 @@ import type { OutputFile, Plugin } from "../types.js";
 import { compact } from "../util/frontmatter.js";
 import type { Harness, InstallScope } from "./types.js";
 import {
+  codexAgentToml,
   emitCommandFile,
   emitContextFile,
   emitSkillDir,
@@ -80,6 +81,21 @@ export const codex: Harness = {
       );
     }
 
+    // Subagents are TOML files (developer_instructions = system prompt). They
+    // can't be bundled in a .codex-plugin, but ARE project-scoped (.codex/agents/),
+    // so we emit them under agents/ for build and install them per-scope.
+    for (const agent of plugin.subagents ?? []) {
+      files.push({
+        path: `agents/${agent.name}.toml`,
+        content: codexAgentToml({
+          name: agent.name,
+          description: agent.description,
+          model: agent.model?.codex,
+          developerInstructions: agent.prompt,
+        }),
+      });
+    }
+
     // MCP servers: a .mcp.json at the plugin root, referenced by plugin.json.
     // Codex uses the direct-map form (no top-level wrapper) and no `type` field.
     if (hasMcp) {
@@ -119,5 +135,13 @@ export const codex: Harness = {
     return scope === "global"
       ? join(homedir(), ".codex", "AGENTS.md")
       : join("AGENTS.md");
+  },
+
+  subagentInstallPath(scope: InstallScope, name: string): string {
+    const root =
+      scope === "global"
+        ? join(homedir(), ".codex", "agents")
+        : join(".codex", "agents");
+    return join(root, `${name}.toml`);
   },
 };

@@ -1,7 +1,7 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { OutputFile, Plugin } from "../types.js";
-import { compact } from "../util/frontmatter.js";
+import { compact, mapValues, renderFrontmatterDoc } from "../util/frontmatter.js";
 import type { Harness, InstallScope } from "./types.js";
 import {
   emitCommandFile,
@@ -11,7 +11,6 @@ import {
   rewriteArgsToZeroBased,
 } from "./shared.js";
 import { toClaudeEntry } from "./mcp.js";
-import { mapValues } from "../util/frontmatter.js";
 
 /**
  * Claude Code emitter.
@@ -78,6 +77,20 @@ export const claude: Harness = {
       );
     }
 
+    // Subagents: agents/<name>.md in the plugin root, body = system prompt.
+    for (const agent of plugin.subagents ?? []) {
+      const frontmatter = compact({
+        name: agent.name,
+        description: agent.description,
+        tools: agent.tools?.join(", "),
+        model: agent.model?.claude,
+      });
+      files.push({
+        path: `agents/${agent.name}.md`,
+        content: renderFrontmatterDoc(frontmatter, agent.prompt),
+      });
+    }
+
     // MCP servers: a .mcp.json at the plugin root is auto-discovered by Claude Code.
     if (plugin.mcpServers && Object.keys(plugin.mcpServers).length > 0) {
       files.push({
@@ -119,5 +132,13 @@ export const claude: Harness = {
     return scope === "global"
       ? join(homedir(), ".claude", "CLAUDE.md")
       : join("CLAUDE.md");
+  },
+
+  subagentInstallPath(scope: InstallScope, name: string): string {
+    const root =
+      scope === "global"
+        ? join(homedir(), ".claude", "agents")
+        : join(".claude", "agents");
+    return join(root, `${name}.md`);
   },
 };

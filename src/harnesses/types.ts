@@ -64,4 +64,13 @@ export interface Harness {
 
   /** Absolute path of the instruction file plugin context merges into. */
   contextInstallPath(scope: InstallScope): string;
+
+  /**
+   * Absolute path the generated subagent file installs to, or `null` if this
+   * harness has no subagent concept (Pi). Includes the right extension.
+   */
+  subagentInstallPath(scope: InstallScope, name: string): string | null;
+
+  /** Reason subagents can't be installed, when `subagentInstallPath` is null. */
+  readonly subagentNote?: string;
 }

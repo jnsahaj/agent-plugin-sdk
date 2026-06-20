@@ -1,4 +1,4 @@
-import type { Command, McpServer, Plugin, Skill } from "./types.js";
+import type { Command, McpServer, Plugin, Skill, Subagent } from "./types.js";
 
 /**
  * Raised when a plugin definition is invalid. Carries every problem found in one
@@ -89,6 +89,24 @@ function checkCommand(command: Command, index: number, issues: string[]): void {
   }
 }
 
+function checkSubagent(agent: Subagent, index: number, issues: string[]): void {
+  const where = agent?.name ? `subagent "${agent.name}"` : `subagents[${index}]`;
+  if (!agent || typeof agent !== "object") {
+    issues.push(`${where}: must be an object`);
+    return;
+  }
+  if (!agent.name) {
+    issues.push(`${where}: \`name\` is required`);
+  } else if (!KEBAB.test(agent.name)) {
+    issues.push(
+      `${where}: \`name\` must be kebab-case (lowercase letters, digits, single hyphens), got "${agent.name}"`,
+    );
+  }
+  if (!agent.description) issues.push(`${where}: \`description\` is required`);
+  if (!agent.prompt || !agent.prompt.trim())
+    issues.push(`${where}: \`prompt\` (the system prompt) is required`);
+}
+
 function checkMcpServer(
   name: string,
   server: McpServer,
@@ -167,6 +185,16 @@ export function validatePlugin(plugin: Plugin): Plugin {
   for (const [name, server] of Object.entries(plugin.mcpServers ?? {})) {
     checkMcpServer(name, server, issues);
   }
+
+  const seenAgents = new Set<string>();
+  (plugin.subagents ?? []).forEach((agent, i) => {
+    checkSubagent(agent, i, issues);
+    if (agent?.name) {
+      if (seenAgents.has(agent.name))
+        issues.push(`duplicate subagent name "${agent.name}"`);
+      seenAgents.add(agent.name);
+    }
+  });
 
   if (issues.length > 0) {
     throw new PluginValidationError(issues);

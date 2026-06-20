@@ -1,4 +1,9 @@
-export { definePlugin, defineSkill, defineCommand } from "./define.js";
+export {
+  definePlugin,
+  defineSkill,
+  defineCommand,
+  defineSubagent,
+} from "./define.js";
 export { build } from "./build.js";
 export type { BuildOptions, HarnessBuild } from "./build.js";
 export { installSkills } from "./install.js";
@@ -11,6 +16,7 @@ export type {
   Skill,
   SkillResource,
   Command,
+  Subagent,
   McpServer,
   McpStdioServer,
   McpHttpServer,
