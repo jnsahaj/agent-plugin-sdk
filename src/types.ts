@@ -1,0 +1,103 @@
+/**
+ * Portable, harness-neutral plugin definition.
+ *
+ * You author one of these with {@link definePlugin}. The SDK compiles it down to
+ * native installable artifacts for each supported harness (Claude Code, Codex,
+ * Pi, OpenCode).
+ *
+ * The model is deliberately a *lowest-common-denominator + escape hatches* one:
+ * fields here map cleanly onto every target. Harness-specific knobs live under
+ * each feature's optional `harness` overrides rather than polluting the core.
+ */
+
+/** A file emitted into a generated plugin tree, path relative to the plugin root. */
+export interface OutputFile {
+  /** Path relative to the harness output root, using forward slashes. */
+  path: string;
+  content: string;
+  /** Mark `true` for scripts that must be chmod +x on install. */
+  executable?: boolean;
+}
+
+/** An extra file bundled alongside a skill (a reference doc, a helper script…). */
+export interface SkillResource {
+  /** Path relative to the skill directory, e.g. `references/api.md` or `scripts/run.py`. */
+  path: string;
+  content: string;
+  executable?: boolean;
+}
+
+/**
+ * A portable Agent Skill.
+ *
+ * Every supported harness reads the Anthropic "Agent Skills" `SKILL.md` format
+ * (YAML frontmatter + markdown body), so a single skill definition maps to all
+ * of them. Fields that a given harness does not recognize are simply omitted
+ * from that harness's generated frontmatter.
+ */
+export interface Skill {
+  /**
+   * Skill identifier. Becomes the directory name and (where supported) the
+   * invocation command. Must be kebab-case: lowercase letters, digits and
+   * single hyphens (`^[a-z0-9]+(-[a-z0-9]+)*$`), max 64 chars.
+   */
+  name: string;
+  /**
+   * What the skill does and, crucially, *when* it should trigger. This is the
+   * text the agent reads to decide whether to load the skill, so front-load the
+   * trigger conditions. Max 1024 chars (the tightest limit across harnesses).
+   */
+  description: string;
+  /**
+   * The skill body: markdown instructions the agent follows once the skill is
+   * activated. Becomes everything after the frontmatter in `SKILL.md`.
+   */
+  instructions: string;
+  /**
+   * Tools the skill is pre-approved to use, e.g. `["Bash(git add *)", "Read"]`.
+   * Emitted where the harness supports an `allowed-tools` frontmatter field
+   * (Claude Code, Pi); ignored elsewhere.
+   */
+  allowedTools?: string[];
+  /**
+   * When `true`, the agent may not auto-invoke the skill — only the user can.
+   * Emitted where supported (Pi `disable-model-invocation`); ignored elsewhere.
+   */
+  disableModelInvocation?: boolean;
+  /** SPDX license string, surfaced in frontmatter where the harness records it. */
+  license?: string;
+  /** Free-form metadata map, emitted where the harness supports it (OpenCode, Pi). */
+  metadata?: Record<string, string>;
+  /** Extra files bundled in the skill directory and referenced from the body. */
+  resources?: SkillResource[];
+}
+
+/** Author/publisher info recorded in generated plugin manifests. */
+export interface PluginAuthor {
+  name: string;
+  email?: string;
+  url?: string;
+}
+
+/**
+ * The top-level portable plugin. Author this once; compile it everywhere.
+ */
+export interface Plugin {
+  /**
+   * Plugin id. Used as the generated package/plugin name. Must be kebab-case
+   * (`^[a-z0-9]+(-[a-z0-9]+)*$`) — every target requires this for the package name.
+   */
+  id: string;
+  /** Semver version string recorded in generated manifests. Defaults to `0.0.0`. */
+  version?: string;
+  /** One-line summary of the plugin, recorded in every generated manifest. */
+  description: string;
+  author?: PluginAuthor;
+  homepage?: string;
+  license?: string;
+  /** Agent Skills shipped by this plugin. */
+  skills?: Skill[];
+}
+
+/** Identifiers for the supported target harnesses. */
+export type HarnessId = "claude" | "codex" | "pi" | "opencode";

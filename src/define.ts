@@ -1,0 +1,36 @@
+import type { Plugin, Skill } from "./types.js";
+
+/**
+ * Define a portable Agent Skill.
+ *
+ * A thin, fully-typed identity helper — like ai-sdk's `tool()` — that gives you
+ * autocomplete and type-checking at the definition site without forcing you to
+ * import and annotate the `Skill` type by hand.
+ *
+ * ```ts
+ * const review = defineSkill({
+ *   name: "diff-review",
+ *   description: "Summarize and risk-flag uncommitted changes. Use when the user asks what changed or wants a commit message.",
+ *   instructions: `Run \`git diff HEAD\` and summarize the changes in 2-3 bullets.`,
+ * });
+ * ```
+ */
+export function defineSkill(skill: Skill): Skill {
+  return skill;
+}
+
+/**
+ * Define a portable plugin. Author once; compile to native artifacts for every
+ * supported harness with {@link build} or the `agent-plugin` CLI.
+ *
+ * ```ts
+ * export default definePlugin({
+ *   id: "git-helper",
+ *   description: "Helpers for working with git in a repo.",
+ *   skills: [review, commit],
+ * });
+ * ```
+ */
+export function definePlugin(plugin: Plugin): Plugin {
+  return plugin;
+}

@@ -1,0 +1,107 @@
+import type { Plugin, Skill } from "./types.js";
+
+/**
+ * Raised when a plugin definition is invalid. Carries every problem found in one
+ * pass so the developer can fix them all at once — ai-sdk-style "tell me
+ * everything that's wrong" DX rather than one-error-at-a-time whack-a-mole.
+ */
+export class PluginValidationError extends Error {
+  readonly issues: string[];
+  constructor(issues: string[]) {
+    super(
+      `Invalid plugin definition:\n${issues.map((i) => `  • ${i}`).join("\n")}`,
+    );
+    this.name = "PluginValidationError";
+    this.issues = issues;
+  }
+}
+
+const KEBAB = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+/** Tightest shared limits across the four harnesses. */
+const SKILL_NAME_MAX = 64;
+const SKILL_DESC_MAX = 1024;
+
+function checkSkill(skill: Skill, index: number, issues: string[]): void {
+  const where = skill?.name ? `skill "${skill.name}"` : `skills[${index}]`;
+
+  if (!skill || typeof skill !== "object") {
+    issues.push(`${where}: must be an object`);
+    return;
+  }
+
+  if (!skill.name) {
+    issues.push(`${where}: \`name\` is required`);
+  } else if (!KEBAB.test(skill.name)) {
+    issues.push(
+      `${where}: \`name\` must be kebab-case (lowercase letters, digits, single hyphens), got "${skill.name}"`,
+    );
+  } else if (skill.name.length > SKILL_NAME_MAX) {
+    issues.push(`${where}: \`name\` must be ≤ ${SKILL_NAME_MAX} chars`);
+  }
+
+  if (!skill.description) {
+    issues.push(`${where}: \`description\` is required`);
+  } else if (skill.description.length > SKILL_DESC_MAX) {
+    issues.push(
+      `${where}: \`description\` must be ≤ ${SKILL_DESC_MAX} chars (currently ${skill.description.length}). ` +
+        `This is OpenCode's hard limit; keep it tight and put detail in the body.`,
+    );
+  }
+
+  if (!skill.instructions || !skill.instructions.trim()) {
+    issues.push(`${where}: \`instructions\` (the skill body) is required`);
+  }
+
+  for (const res of skill.resources ?? []) {
+    if (!res.path || res.path.startsWith("/") || res.path.includes("..")) {
+      issues.push(
+        `${where}: resource path "${res.path}" must be a relative path inside the skill dir`,
+      );
+    }
+  }
+}
+
+/**
+ * Validate a plugin definition, throwing {@link PluginValidationError} with every
+ * issue found. Returns the plugin unchanged on success for convenient chaining.
+ */
+export function validatePlugin(plugin: Plugin): Plugin {
+  const issues: string[] = [];
+
+  if (!plugin || typeof plugin !== "object") {
+    throw new PluginValidationError(["plugin must be an object"]);
+  }
+
+  if (!plugin.id) {
+    issues.push("`id` is required");
+  } else if (!KEBAB.test(plugin.id)) {
+    issues.push(
+      `\`id\` must be kebab-case (lowercase letters, digits, single hyphens), got "${plugin.id}"`,
+    );
+  }
+
+  if (!plugin.description) {
+    issues.push("`description` is required");
+  }
+
+  if (plugin.version && !/^\d+\.\d+\.\d+(?:[-+].+)?$/.test(plugin.version)) {
+    issues.push(`\`version\` must be semver-like, got "${plugin.version}"`);
+  }
+
+  const seen = new Set<string>();
+  (plugin.skills ?? []).forEach((skill, i) => {
+    checkSkill(skill, i, issues);
+    if (skill?.name) {
+      if (seen.has(skill.name)) {
+        issues.push(`duplicate skill name "${skill.name}"`);
+      }
+      seen.add(skill.name);
+    }
+  });
+
+  if (issues.length > 0) {
+    throw new PluginValidationError(issues);
+  }
+  return plugin;
+}

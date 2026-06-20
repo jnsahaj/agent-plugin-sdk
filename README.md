@@ -1,0 +1,121 @@
+# agent-plugin-sdk
+
+**Write a plugin once. Ship it to every agent harness.**
+
+Each coding agent — Claude Code, Codex, Pi, OpenCode — has its own plugin system,
+its own file layout, its own frontmatter rules. Authoring the same skill four times
+and keeping them in sync is busywork.
+
+`agent-plugin-sdk` lets you define your plugin **once** in TypeScript and compiles it
+to the **native installable artifacts** each harness expects. No runtime, no wrapper —
+the output is exactly the files those harnesses load on their own.
+
+```ts
+import { definePlugin, defineSkill } from "agent-plugin-sdk";
+
+export default definePlugin({
+  id: "git-helper",
+  description: "Helpers for reviewing and committing changes in a git repo.",
+  skills: [
+    defineSkill({
+      name: "diff-review",
+      description:
+        "Summarize and risk-flag uncommitted changes. Use when the user asks what changed or wants a commit message.",
+      allowedTools: ["Bash(git diff *)", "Bash(git status *)"],
+      instructions: `Run \`git diff HEAD\` and summarize the changes in 2-4 bullets, flagging anything risky.`,
+    }),
+  ],
+});
+```
+
+```bash
+agent-plugin build      # → .aps-out/{claude,codex,pi,opencode}/  native trees
+agent-plugin install    # → drops skills into your local harness dirs
+```
+
+## Why
+
+This is the "AI SDK for agent plugins": one portable definition, a small set of typed
+helpers (`definePlugin`, `defineSkill`), and a compiler that knows the quirks of each
+target — which frontmatter fields each harness recognizes, its `name` rules, where its
+plugin manifest lives, and where skills get installed.
+
+You get one source of truth and four correct outputs.
+
+## Install
+
+```bash
+npm i -D agent-plugin-sdk     # or pnpm / bun
+```
+
+The CLI loads a TypeScript plugin file directly. Run it through a TS loader:
+
+```bash
+npx tsx node_modules/.bin/agent-plugin build ./plugin.ts
+```
+
+(Plain `.js`/`.mjs` plugin files work with `node` and need no loader.)
+
+## CLI
+
+```
+agent-plugin build   [plugin] [options]   Compile to native artifacts under an output dir
+agent-plugin install [plugin] [options]   Install skills into local harness dirs
+agent-plugin check   [plugin]             Validate a plugin definition
+
+Options:
+  --target, -t <ids>   Comma-separated: claude, codex, pi, opencode (default: all)
+  --out, -o <dir>      Output dir for build (default: ./.aps-out)
+  --global, -g         install: write to ~ global harness dirs instead of project
+  --dry-run            install: print what would be written without writing
+```
+
+If you omit `[plugin]`, the CLI looks for `plugin.ts`, `plugin.js`, or
+`agent-plugin.config.ts` in the current directory.
+
+## Features
+
+### Skills ✅
+
+Every supported harness reads the Anthropic [Agent Skills](https://agentskills.io)
+`SKILL.md` format. One `defineSkill(...)` compiles to all of them, emitting only the
+frontmatter fields each harness actually recognizes:
+
+| | Claude Code | Codex | Pi | OpenCode |
+|---|---|---|---|---|
+| Skill file | `skills/<n>/SKILL.md` | `skills/<n>/SKILL.md` | `skills/<n>/SKILL.md` | `skills/<n>/SKILL.md` |
+| Plugin manifest | `.claude-plugin/plugin.json` | `.codex-plugin/plugin.json` | `package.json` (`pi-package`) | `aps.json` (informational) |
+| `allowed-tools` | ✅ | — | ✅ | — |
+| `disable-model-invocation` | — | — | ✅ | — |
+| `metadata` | — | — | ✅ | ✅ |
+| Install dir (project) | `.claude/skills/` | `.agents/skills/` | `.pi/skills/` | `.opencode/skills/` |
+
+The skill **body** is byte-identical across all four; only the frontmatter and the
+surrounding packaging differ.
+
+**Verified live:** generated skills are accepted by Pi's own skill parser (zero
+diagnostics) and discovered by OpenCode's running server, in addition to matching the
+documented Claude Code and Codex formats.
+
+### Roadmap
+
+Following features are being added one at a time, each implemented and verified across
+all four harnesses before moving on: slash commands, context/instruction files
+(`AGENTS.md`/`CLAUDE.md`), MCP servers, and permission hints.
+
+## API
+
+```ts
+import { definePlugin, defineSkill, build, installSkills } from "agent-plugin-sdk";
+
+const builds = build(myPlugin, { targets: ["claude", "codex"] });
+// → [{ harness, files: [{ path, content, executable? }] }]
+
+installSkills(myPlugin, { scope: "global" });
+```
+
+Invalid definitions throw `PluginValidationError` listing **every** problem at once.
+
+## License
+
+MIT
