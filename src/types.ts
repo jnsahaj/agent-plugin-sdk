@@ -222,6 +222,22 @@ export interface PluginAuthor {
 }
 
 /**
+ * Distribution metadata for a Claude Code marketplace. When present, the Claude
+ * target also emits a `.claude-plugin/marketplace.json` so the plugin can be
+ * added with `/plugin marketplace add <repo>`.
+ */
+export interface Marketplace {
+  /** Marketplace owner shown in the listing. */
+  owner: PluginAuthor;
+  /**
+   * Source path the marketplace entry points at (where the plugin's
+   * `.claude-plugin/plugin.json` lives), relative to the marketplace file.
+   * Defaults to `"."`.
+   */
+  source?: string;
+}
+
+/**
  * The top-level portable plugin. Author this once; compile it everywhere.
  */
 export interface Plugin {
@@ -244,6 +260,8 @@ export interface Plugin {
   author?: PluginAuthor;
   homepage?: string;
   license?: string;
+  /** Optional Claude marketplace distribution metadata. */
+  marketplace?: Marketplace;
   /** Agent Skills shipped by this plugin. */
   skills?: Skill[];
   /** Custom slash commands shipped by this plugin. */

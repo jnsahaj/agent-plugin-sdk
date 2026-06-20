@@ -195,12 +195,72 @@ skills/extensions instead of a broken file.
 **Verified live:** the generated Codex `.toml` parses cleanly, and OpenCode's server
 discovers the generated agent with `mode: subagent`.
 
-### Not a portable feature: hooks
+### Hooks ✅
 
-Claude and Codex express hooks declaratively, but **Pi and OpenCode hooks are
-TypeScript functions** (`pi.on(...)`, plugin hook callbacks). There's no shared
-declarative format to compile to, so hooks aren't part of the portable core — write them
-natively per harness.
+A portable `defineHook(...)` compiles to each harness's native declarative hook config.
+
+| | Claude Code | Codex | Pi | OpenCode |
+|---|---|---|---|---|
+| Artifact | `hooks/hooks.json` (bundled) | `hooks/hooks.json` + flag README | *note (code-only)* | *note (code-only)* |
+| Events | `PreToolUse`, `Stop`, … | `Stop`, … | `pi.on(...)` | plugin callbacks |
+
+Portable events (`pre-tool-use`, `stop`, …) map to each harness's spelling. Where the
+same intent wires to *different* native events (Claude `PermissionRequest`/`ExitPlanMode`
+vs Codex `Stop`), a per-harness `harness` override absorbs it. `install` merges hooks
+idempotently into `settings.json`/`hooks.json`. Pi/OpenCode hooks are TypeScript, so they
+get a note (and the tool runtime below for shared logic).
+
+### Custom tools — one handler, every harness ✅
+
+This is the answer to the harnesses whose tools are **code, not config** (Pi extensions,
+OpenCode plugins). Write the handler **once** against `agent-plugin-sdk/runtime`:
+
+```ts
+// tools.ts
+import { defineTool, text } from "agent-plugin-sdk/runtime";
+export default [
+  defineTool({
+    name: "echo",
+    description: "Echo a message.",
+    parameters: { type: "object", properties: { msg: { type: "string" } }, required: ["msg"] },
+    execute: ({ msg }) => text(msg),
+  }),
+];
+```
+
+```ts
+definePlugin({ id: "my-tools", description: "…", tools: { module: "./tools.js" } });
+```
+
+The SDK generates the thin native glue per harness:
+- **Claude / Codex** → an MCP stdio server (`mcp/server.mjs`) wired into `.mcp.json`.
+- **Pi** → an extension that registers via `pi.registerTool`.
+- **OpenCode** → a plugin via the tool map.
+
+Your logic lives in one module; the SDK emits the per-runtime registration. The MCP path
+is verified live — a generated server answers a real `initialize`/`tools/list`/`tools/call`
+JSON-RPC handshake.
+
+### Marketplace ✅
+
+Set `marketplace: { owner }` and the Claude target also emits
+`.claude-plugin/marketplace.json` for `/plugin marketplace add`.
+
+## Could it build [plannotator](https://github.com/backnotprop/plannotator)?
+
+plannotator ships a `plannotator` CLI plus thin per-harness plugins. Its **declarative
+plugin surface is now generable from one definition** — verified by regenerating its real
+files byte-for-byte (normalized):
+
+- ✅ `apps/hook/hooks/hooks.json` (Claude plan-mode hooks) — identical
+- ✅ `.claude-plugin/marketplace.json` — identical
+- ✅ `.claude-plugin/plugin.json`, CLI-invoking commands, Kiro-style skills/agents
+
+Its **deep integrations** (the Pi extension, OpenCode plugin, Amp toolbox) are bespoke
+application code that embeds the server — no plugin SDK generates those. But their *shared
+tool logic* can now be written once against the runtime above instead of re-implemented
+per harness. That's the honest boundary: the SDK generates the wiring; you still write the
+app.
 
 ## API
 

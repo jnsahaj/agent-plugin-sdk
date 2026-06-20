@@ -53,6 +53,24 @@ export const claude: Harness = {
       ),
     });
 
+    // Optional marketplace manifest for `/plugin marketplace add`.
+    if (plugin.marketplace) {
+      files.push({
+        path: ".claude-plugin/marketplace.json",
+        content: json({
+          name: plugin.id,
+          owner: plugin.marketplace.owner,
+          plugins: [
+            {
+              name: plugin.id,
+              source: plugin.marketplace.source ?? ".",
+              description: plugin.description,
+            },
+          ],
+        }),
+      });
+    }
+
     for (const skill of plugin.skills ?? []) {
       const frontmatter = compact({
         name: skill.name,
