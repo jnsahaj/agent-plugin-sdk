@@ -45,6 +45,10 @@ export default definePlugin({
   description: "Skills for reviewing and committing changes in a git repo.",
   author: { name: "Sahaj Jain" },
   license: "MIT",
+  instructions: `## Git conventions
+- Never commit directly to \`main\`; branch first.
+- Use Conventional Commits for every message.
+- Run the test suite before opening a PR.`,
   skills: [diffReview],
   commands: [commit],
   mcpServers: {

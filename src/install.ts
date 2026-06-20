@@ -5,6 +5,7 @@ import { allHarnessIds, getHarness } from "./harnesses/index.js";
 import type { Harness, InstallScope } from "./harnesses/types.js";
 import { validatePlugin } from "./validate.js";
 import { mapValues } from "./util/frontmatter.js";
+import { contextBlock } from "./harnesses/shared.js";
 import { writeOutputFile } from "./util/fs.js";
 
 export interface InstallOptions {
@@ -14,10 +15,10 @@ export interface InstallOptions {
   dryRun?: boolean;
 }
 
-/** One installed feature (a skill directory, a command file, or MCP servers). */
+/** One installed feature (a skill dir, a command file, MCP servers, or context). */
 export interface InstalledItem {
   harness: HarnessId;
-  kind: "skill" | "command" | "mcp";
+  kind: "skill" | "command" | "mcp" | "context";
   name: string;
   /** Absolute paths written (or that would be written, in dry-run). */
   files: string[];
@@ -68,9 +69,53 @@ export function installSkills(
         installMcp(harness, plugin.mcpServers, scope, options.dryRun),
       );
     }
+
+    if (plugin.instructions?.trim()) {
+      const target = harness.contextInstallPath(scope);
+      if (!options.dryRun) {
+        mergeMarkdownBlock(target, plugin.id, plugin.instructions);
+      }
+      results.push({
+        harness: harness.id,
+        kind: "context",
+        name: harness.contextFileName,
+        files: [target],
+      });
+    }
   }
 
   return results;
+}
+
+/**
+ * Merge the plugin's instruction block into a markdown instruction file,
+ * replacing any prior block for the same plugin id (idempotent) and preserving
+ * the rest of the file. Appends if no prior block exists.
+ */
+function mergeMarkdownBlock(
+  file: string,
+  pluginId: string,
+  instructions: string,
+): void {
+  const block = contextBlock(pluginId, instructions);
+  const escaped = pluginId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const re = new RegExp(
+    `<!-- agent-plugin-sdk:${escaped} START[\\s\\S]*?<!-- agent-plugin-sdk:${escaped} END -->`,
+  );
+
+  let content = "";
+  if (existsSync(file)) content = readFileSync(file, "utf8");
+
+  if (re.test(content)) {
+    content = content.replace(re, block);
+  } else {
+    content = content.trim()
+      ? `${content.trimEnd()}\n\n${block}\n`
+      : `${block}\n`;
+  }
+
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, content);
 }
 
 function installMcp(

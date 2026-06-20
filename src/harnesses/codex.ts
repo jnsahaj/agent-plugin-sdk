@@ -3,7 +3,12 @@ import { join } from "node:path";
 import type { OutputFile, Plugin } from "../types.js";
 import { compact } from "../util/frontmatter.js";
 import type { Harness, InstallScope } from "./types.js";
-import { emitCommandFile, emitSkillDir, json } from "./shared.js";
+import {
+  emitCommandFile,
+  emitContextFile,
+  emitSkillDir,
+  json,
+} from "./shared.js";
 import { toCodexEntry } from "./mcp.js";
 import { mapValues } from "../util/frontmatter.js";
 
@@ -23,10 +28,18 @@ export const codex: Harness = {
   id: "codex",
   displayName: "Codex",
 
+  contextFileName: "AGENTS.md",
+
   emit(plugin: Plugin): OutputFile[] {
     const files: OutputFile[] = [];
     const hasMcp =
       !!plugin.mcpServers && Object.keys(plugin.mcpServers).length > 0;
+
+    if (plugin.instructions?.trim()) {
+      files.push(
+        emitContextFile(plugin.id, plugin.instructions, this.contextFileName),
+      );
+    }
 
     files.push({
       path: ".codex-plugin/plugin.json",
@@ -101,4 +114,10 @@ export const codex: Harness = {
   mcpInstall: () => null,
   mcpInstallNote:
     "Codex MCP installs via the generated plugin (build output), or add it to ~/.codex/config.toml manually.",
+
+  contextInstallPath(scope: InstallScope): string {
+    return scope === "global"
+      ? join(homedir(), ".codex", "AGENTS.md")
+      : join("AGENTS.md");
+  },
 };

@@ -58,4 +58,10 @@ export interface Harness {
 
   /** Human-readable reason MCP can't be installed standalone, when `mcpInstall` is null. */
   readonly mcpInstallNote?: string;
+
+  /** Native instruction filename for this harness: `CLAUDE.md` or `AGENTS.md`. */
+  readonly contextFileName: string;
+
+  /** Absolute path of the instruction file plugin context merges into. */
+  contextInstallPath(scope: InstallScope): string;
 }

@@ -5,6 +5,7 @@ import { compact } from "../util/frontmatter.js";
 import type { Harness, InstallScope } from "./types.js";
 import {
   emitCommandFile,
+  emitContextFile,
   emitSkillDir,
   json,
   rewriteArgsToZeroBased,
@@ -26,8 +27,16 @@ export const claude: Harness = {
   id: "claude",
   displayName: "Claude Code",
 
+  contextFileName: "CLAUDE.md",
+
   emit(plugin: Plugin): OutputFile[] {
     const files: OutputFile[] = [];
+
+    if (plugin.instructions?.trim()) {
+      files.push(
+        emitContextFile(plugin.id, plugin.instructions, this.contextFileName),
+      );
+    }
 
     files.push({
       path: ".claude-plugin/plugin.json",
@@ -104,5 +113,11 @@ export const claude: Harness = {
         ? join(homedir(), ".claude.json")
         : join(".mcp.json");
     return { path, mergeKey: "mcpServers", convert: toClaudeEntry };
+  },
+
+  contextInstallPath(scope: InstallScope): string {
+    return scope === "global"
+      ? join(homedir(), ".claude", "CLAUDE.md")
+      : join("CLAUDE.md");
   },
 };

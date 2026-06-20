@@ -154,11 +154,30 @@ ships via the bundled plugin; Pi gets a note pointing at an MCP bridge extension
 **Verified live:** OpenCode's running server parses the generated `opencode.json` `mcp`
 config exactly as emitted.
 
+### Instructions / context files ✅
+
+A plugin-level `instructions` string compiles to each harness's native instruction file
+— `CLAUDE.md` for Claude Code (it reads *only* `CLAUDE.md`, never `AGENTS.md`), and
+`AGENTS.md` for Codex, Pi, and OpenCode.
+
+```ts
+definePlugin({
+  id: "house-rules",
+  description: "Project conventions.",
+  instructions: "## Git\n- Branch off main; never commit to it directly.",
+});
+```
+
+`install` merges the instructions as an **id-keyed block** into the target file —
+idempotent (re-install replaces the block, no duplication), preserves the rest of the
+file, and lets multiple plugins coexist. Codex, Pi, and OpenCode share one project
+`AGENTS.md`, so a single block serves all three.
+
 ### Roadmap
 
-More features are being added one at a time, each implemented and verified across all
-four harnesses before moving on: context/instruction files (`AGENTS.md`/`CLAUDE.md`),
-subagents, and hooks.
+Possible future features: subagents (declarative agent files for Claude/Codex/OpenCode;
+Pi would need an extension bridge) and hooks (these are code-based and harness-specific
+in Pi/OpenCode, so they don't form a clean portable common denominator).
 
 ## API
 

@@ -154,6 +154,13 @@ export interface Plugin {
   version?: string;
   /** One-line summary of the plugin, recorded in every generated manifest. */
   description: string;
+  /**
+   * Always-on context for the agent — compiled to the harness's native
+   * instruction file (`CLAUDE.md` for Claude Code; `AGENTS.md` for Codex, Pi,
+   * OpenCode). Markdown. Installed as an id-keyed block so it merges idempotently
+   * with an existing instruction file and coexists with other plugins' blocks.
+   */
+  instructions?: string;
   author?: PluginAuthor;
   homepage?: string;
   license?: string;

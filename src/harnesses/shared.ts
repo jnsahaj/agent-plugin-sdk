@@ -54,6 +54,30 @@ export function emitCommandFile(
 }
 
 /**
+ * Wrap plugin instructions in id-keyed HTML-comment markers so the block can be
+ * merged into a shared `AGENTS.md`/`CLAUDE.md` idempotently and coexist with
+ * other plugins' blocks. The same wrapped content is used for both `build`
+ * output and `install` merging.
+ */
+export function contextBlock(pluginId: string, instructions: string): string {
+  const body = instructions.trim();
+  return (
+    `<!-- agent-plugin-sdk:${pluginId} START (managed — edit the plugin source, not here) -->\n` +
+    `${body}\n` +
+    `<!-- agent-plugin-sdk:${pluginId} END -->`
+  );
+}
+
+/** Emit the harness's native context file containing the plugin's instruction block. */
+export function emitContextFile(
+  pluginId: string,
+  instructions: string,
+  fileName: string,
+): OutputFile {
+  return { path: fileName, content: contextBlock(pluginId, instructions) + "\n" };
+}
+
+/**
  * Rewrite portable 1-based positional argument tokens (`$1`, `$2`, …) to Claude
  * Code's 0-based explicit form (`$ARGUMENTS[0]`, `$ARGUMENTS[1]`, …).
  *

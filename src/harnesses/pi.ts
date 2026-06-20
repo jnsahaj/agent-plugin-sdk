@@ -3,7 +3,12 @@ import { join } from "node:path";
 import type { OutputFile, Plugin } from "../types.js";
 import { compact } from "../util/frontmatter.js";
 import type { Harness, InstallScope } from "./types.js";
-import { emitCommandFile, emitSkillDir, json } from "./shared.js";
+import {
+  emitCommandFile,
+  emitContextFile,
+  emitSkillDir,
+  json,
+} from "./shared.js";
 
 /**
  * Pi (earendil-works/pi) emitter.
@@ -20,10 +25,18 @@ export const pi: Harness = {
   id: "pi",
   displayName: "Pi",
 
+  contextFileName: "AGENTS.md",
+
   emit(plugin: Plugin): OutputFile[] {
     const files: OutputFile[] = [];
     const hasSkills = (plugin.skills ?? []).length > 0;
     const hasCommands = (plugin.commands ?? []).length > 0;
+
+    if (plugin.instructions?.trim()) {
+      files.push(
+        emitContextFile(plugin.id, plugin.instructions, this.contextFileName),
+      );
+    }
 
     files.push({
       path: "package.json",
@@ -111,6 +124,12 @@ export const pi: Harness = {
   mcpInstall: () => null,
   mcpInstallNote:
     "Pi has no native MCP. Install an MCP bridge extension (e.g. pi-mcp-extension) to expose MCP tools.",
+
+  contextInstallPath(scope: InstallScope): string {
+    return scope === "global"
+      ? join(homedir(), ".pi", "agent", "AGENTS.md")
+      : join("AGENTS.md");
+  },
 };
 
 function formatAuthor(a: NonNullable<Plugin["author"]>): string {

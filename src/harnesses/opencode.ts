@@ -3,7 +3,12 @@ import { join } from "node:path";
 import type { OutputFile, Plugin } from "../types.js";
 import { compact } from "../util/frontmatter.js";
 import type { Harness, InstallScope } from "./types.js";
-import { emitCommandFile, emitSkillDir, json } from "./shared.js";
+import {
+  emitCommandFile,
+  emitContextFile,
+  emitSkillDir,
+  json,
+} from "./shared.js";
 import { toOpenCodeEntry } from "./mcp.js";
 import { mapValues } from "../util/frontmatter.js";
 
@@ -26,8 +31,16 @@ export const opencode: Harness = {
   id: "opencode",
   displayName: "OpenCode",
 
+  contextFileName: "AGENTS.md",
+
   emit(plugin: Plugin): OutputFile[] {
     const files: OutputFile[] = [];
+
+    if (plugin.instructions?.trim()) {
+      files.push(
+        emitContextFile(plugin.id, plugin.instructions, this.contextFileName),
+      );
+    }
 
     files.push({
       path: "aps.json",
@@ -107,5 +120,11 @@ export const opencode: Harness = {
       convert: toOpenCodeEntry,
       defaults: { $schema: OPENCODE_SCHEMA },
     };
+  },
+
+  contextInstallPath(scope: InstallScope): string {
+    return scope === "global"
+      ? join(homedir(), ".config", "opencode", "AGENTS.md")
+      : join("AGENTS.md");
   },
 };

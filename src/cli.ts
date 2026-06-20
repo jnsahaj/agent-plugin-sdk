@@ -230,8 +230,9 @@ function runCheck(plugin: Plugin): void {
   const skills = plugin.skills?.length ?? 0;
   const commands = plugin.commands?.length ?? 0;
   const mcp = Object.keys(plugin.mcpServers ?? {}).length;
+  const ctx = plugin.instructions?.trim() ? "with instructions" : "no instructions";
   console.log(
-    `  ${tick()} ${bold(plugin.id)} is valid (${skills} skill(s), ${commands} command(s), ${mcp} MCP server(s)).`,
+    `  ${tick()} ${bold(plugin.id)} is valid (${skills} skill(s), ${commands} command(s), ${mcp} MCP server(s), ${ctx}).`,
   );
 }
 
